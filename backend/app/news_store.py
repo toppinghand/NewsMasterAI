@@ -1,0 +1,442 @@
+"""Article archive, revision-aware clustering, independent-source attribution and FTS."""
+
+import json
+import re
+from datetime import datetime, timedelta, timezone
+
+from . import db
+from .news_catalog import CATALOG
+from .news_language import RUMOR, classify, feature, fingerprint, region, score_for, similarity, words
+from .news_parse import agency
+
+UTC = timezone.utc
+DDL = [
+    "CREATE TABLE IF NOT EXISTS news_index_meta(version INTEGER PRIMARY KEY)",
+    """CREATE TABLE IF NOT EXISTS sources(
+      id INTEGER PRIMARY KEY,name TEXT NOT NULL,url TEXT UNIQUE NOT NULL,channel TEXT NOT NULL,kind TEXT NOT NULL,
+      interval_minutes INTEGER NOT NULL,adapter TEXT NOT NULL DEFAULT 'rss',fallback TEXT NOT NULL DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 1,last_success TEXT,last_attempt TEXT,last_error TEXT NOT NULL DEFAULT '',
+      last_count INTEGER NOT NULL DEFAULT 0,failures INTEGER NOT NULL DEFAULT 0,next_fetch TEXT NOT NULL DEFAULT '',
+      etag TEXT NOT NULL DEFAULT '',modified TEXT NOT NULL DEFAULT '',lease_until TEXT,lease_key TEXT)""",
+    """CREATE TABLE IF NOT EXISTS events(
+      id INTEGER PRIMARY KEY,title TEXT NOT NULL,summary TEXT NOT NULL,channel TEXT NOT NULL,region TEXT NOT NULL,
+      topic TEXT NOT NULL,score INTEGER NOT NULL,confidence TEXT NOT NULL,score_reasons TEXT NOT NULL DEFAULT '{}',
+      entities TEXT NOT NULL,features TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,
+      occurred_at TEXT,published_at TEXT,revision INTEGER NOT NULL DEFAULT 1,source_count INTEGER NOT NULL DEFAULT 1,
+      independent_count INTEGER NOT NULL DEFAULT 1,source_name TEXT NOT NULL,origin_url TEXT NOT NULL,
+      saved INTEGER NOT NULL DEFAULT 0,feedback TEXT NOT NULL DEFAULT '',read_at TEXT,tags TEXT NOT NULL DEFAULT '[]')""",
+    """CREATE TABLE IF NOT EXISTS event_aliases(old_id INTEGER PRIMARY KEY,target_id INTEGER NOT NULL
+       REFERENCES events(id) ON DELETE CASCADE)""",
+    """CREATE TABLE IF NOT EXISTS articles(
+      id INTEGER PRIMARY KEY,event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      source_id INTEGER NOT NULL REFERENCES sources(id),title TEXT NOT NULL,url TEXT NOT NULL UNIQUE,summary TEXT NOT NULL,
+      content TEXT NOT NULL DEFAULT '',agency TEXT NOT NULL,author TEXT NOT NULL DEFAULT '',title_fp TEXT NOT NULL,
+      body_fp TEXT NOT NULL,published_at TEXT,updated_at TEXT,collected_at TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS article_feeds(article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,
+       source_id INTEGER NOT NULL REFERENCES sources(id),first_seen TEXT NOT NULL,PRIMARY KEY(article_id,source_id))""",
+    """CREATE TABLE IF NOT EXISTS event_timeline(
+      id INTEGER PRIMARY KEY,event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      article_id INTEGER NOT NULL REFERENCES articles(id) ON DELETE CASCADE,revision INTEGER NOT NULL,
+      at TEXT NOT NULL,title TEXT NOT NULL,summary TEXT NOT NULL,UNIQUE(event_id,revision))""",
+    """CREATE TABLE IF NOT EXISTS event_keys(
+      event_id INTEGER REFERENCES events(id) ON DELETE CASCADE,token TEXT NOT NULL,PRIMARY KEY(event_id,token))""",
+    "CREATE INDEX IF NOT EXISTS event_keys_token ON event_keys(token,event_id)",
+    "CREATE INDEX IF NOT EXISTS event_date ON events(updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS event_score ON events(score DESC,updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS event_channel ON events(channel,updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS event_engaged ON events(channel) WHERE saved OR feedback='like'",
+    "CREATE INDEX IF NOT EXISTS article_event ON articles(event_id)",
+    "CREATE INDEX IF NOT EXISTS article_hash ON articles(body_fp)",
+    "CREATE INDEX IF NOT EXISTS article_title ON articles(title_fp)",
+    "CREATE INDEX IF NOT EXISTS source_due ON sources(enabled,next_fetch)",
+    "CREATE INDEX IF NOT EXISTS article_source_dates ON articles(source_id,published_at DESC)",
+    """CREATE VIRTUAL TABLE IF NOT EXISTS article_fts USING fts5(
+      title,summary,content,tokenize='trigram')""",
+    """CREATE TRIGGER IF NOT EXISTS article_index AFTER INSERT ON articles BEGIN
+      INSERT INTO article_fts(rowid,title,summary,content) VALUES(new.id,new.title,new.summary,new.content); END""",
+    """CREATE TRIGGER IF NOT EXISTS article_reindex AFTER UPDATE OF title,summary,content ON articles BEGIN
+      DELETE FROM article_fts WHERE rowid=old.id;
+      INSERT INTO article_fts(rowid,title,summary,content) VALUES(new.id,new.title,new.summary,new.content); END""",
+    """CREATE TRIGGER IF NOT EXISTS article_unindex AFTER DELETE ON articles BEGIN
+      DELETE FROM article_fts WHERE rowid=old.id; END""",
+]
+
+
+def dump(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+def init():
+    with db.write() as conn:
+        for sql in DDL:
+            conn.exec_driver_sql(sql)
+        conn.exec_driver_sql("""INSERT OR IGNORE INTO article_feeds(article_id,source_id,first_seen)
+           SELECT a.id,a.source_id,a.collected_at FROM articles a WHERE NOT EXISTS
+           (SELECT 1 FROM article_feeds f WHERE f.article_id=a.id AND f.source_id=a.source_id)""")
+        for tab in ("articles", "events"):
+            existing = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(" + tab + ")")}
+            if "published_precision" not in existing:
+                conn.exec_driver_sql(
+                    "ALTER TABLE " + tab + " ADD COLUMN published_precision TEXT NOT NULL DEFAULT 'instant'"
+                )
+        conn.exec_driver_sql("""UPDATE sources SET url='https://api.github.com/repos/openai/codex/releases/latest',
+          etag='',modified='',next_fetch='' WHERE name='GitHub · Codex'
+          AND url='https://api.github.com/repos/openai/codex/releases?per_page=12'""")
+        conn.exec_driver_sql(
+            """INSERT OR IGNORE INTO sources(name,url,channel,kind,interval_minutes,adapter,fallback)
+                              VALUES(?,?,?,?,?,?,?)""",
+            CATALOG,
+        )
+        if not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=1").scalar():
+            _refresh_existing(conn)
+            conn.exec_driver_sql("INSERT INTO news_index_meta(version) VALUES(1)")
+
+
+def confidence(kind, origins, title):
+    if kind in ("community", "aggregator") or RUMOR.search(title):
+        return "未经证实"
+    if kind == "research":
+        return "研究预印本"
+    if kind == "official":
+        return "官方发布"
+    return "多来源报道" if origins >= 2 else "媒体报道"
+
+
+def keys(f):
+    high = ["e:" + x for x in f["entities"]] + ["p:" + x for x in f["products"]]
+    return high + ["t:" + x for x in sorted(f["tokens"], key=lambda x: (-len(x), x))[:25]]
+
+
+def _refresh_existing(conn):
+    # Rebuild only derived fields when upgrading an earlier archive. Article IDs,
+    # user feedback, notifications and event revisions remain stable.
+    entries = db.rows(
+        conn,
+        """SELECT e.*,s.kind FROM events e JOIN articles a ON a.url=e.origin_url
+        JOIN sources s ON s.id=a.source_id ORDER BY e.id""",
+    )
+    for e in entries:
+        f = feature(e["title"], e["summary"])
+        stamp = e["updated_at"] if e["published_at"] else None
+        score, reasons = score_for(
+            f, e["channel"], e["kind"], stamp, e["independent_count"], e["revision"], e["title"]
+        )
+        conn.exec_driver_sql(
+            """UPDATE events SET features=?,entities=?,region=?,score=?,score_reasons=? WHERE id=?""",
+            (
+                dump(f),
+                dump(sorted(set(f["entities"]) | set(json.loads(e["entities"])))),
+                region(f),
+                score,
+                dump(reasons),
+                e["id"],
+            ),
+        )
+        terms = keys(f)
+        if terms:
+            conn.exec_driver_sql(
+                "INSERT OR IGNORE INTO event_keys VALUES(?,?)", [(e["id"], term) for term in terms]
+            )
+
+
+def find_event(conn, a, f, stamp):
+    # Commit IDs represent distinct changes even when a maintainer reuses a message.
+    if re.search(r"/commit/[0-9a-f]{7,64}(?:/|$)", a["url"]):
+        return None
+    if len(a["summary"]) >= 68:
+        matches = db.rows(
+            conn, "SELECT event_id,title FROM articles WHERE body_fp=? LIMIT 12", (fingerprint(a["summary"]),)
+        )
+        for match in matches:
+            a_words, b_words = words(a["title"]), words(match["title"])
+            if (
+                len(a_words & b_words) >= 2
+                and len(a_words & b_words) / max(1, len(a_words | b_words)) >= 0.23
+            ):
+                return match["event_id"]
+    # A title collision alone cannot merge "Daily briefing" pages from separate days.
+    if not (a["published_at"] or a["updated_at"]):
+        return None
+    when = datetime.fromisoformat(stamp)
+    terms = keys(f)
+    if not terms:
+        return None
+    interval = (
+        (when - timedelta(days=4)).isoformat(timespec="seconds"),
+        (when + timedelta(days=4)).isoformat(timespec="seconds"),
+    )
+    slots = ",".join("?" for _ in terms)
+    candidates = db.rows(
+        conn,
+        f"""SELECT e.id,e.features,e.title,e.summary,e.updated_at,count(*) AS shared FROM event_keys k
+      JOIN events e ON e.id=k.event_id WHERE k.token IN ({slots}) AND e.updated_at BETWEEN ? AND ?
+      GROUP BY e.id ORDER BY shared DESC,e.updated_at DESC LIMIT 32""",
+        (*terms, *interval),
+    )
+    best = (0, None)
+    for c in candidates:
+        if c["title"].casefold() == a["title"].casefold():
+            if (
+                re.search(
+                    r"daily briefing|weekly digest|daily roundup|每日简报|每日早报|每日晚报", a["title"], re.I
+                )
+                and stamp[:10] != c["updated_at"][:10]
+            ):
+                continue
+            if not a["summary"] and not c["summary"] and not (f["entities"] or f["products"]):
+                continue
+            if len(f["tokens"]) < 4:
+                continue
+            if a["summary"] and c["summary"]:
+                both = words(a["summary"][:300]) & words(c["summary"][:300])
+                if len(both) < 2 and len(f["tokens"]) < 8:
+                    continue
+        if "interview with " in a["title"].casefold() and "interview with " in c["title"].casefold():
+            if (
+                a["title"].casefold().split("interview with ")[-1]
+                != c["title"].casefold().split("interview with ")[-1]
+            ):
+                continue
+        sim = similarity(f, json.loads(c["features"]))
+        if sim > best[0]:
+            best = (sim, c["id"])
+    return best[1]
+
+
+def substantive(a, prev, equivalent=False):
+    if equivalent or not a["summary"]:
+        return False
+    nt = words(a["summary"][:900])
+    ot = words(prev["summary"][:900])
+    novel = nt - ot
+    extra_numbers = set(re.findall(r"\d+(?:\.\d+)?", a["summary"])) - set(
+        re.findall(r"\d+(?:\.\d+)?", prev["summary"])
+    )
+    return bool(
+        (extra_numbers and len(novel) >= 2) or (len(novel) >= 8 and len(novel) / max(1, len(nt)) > 0.43)
+    )
+
+
+def ingest(conn, source, a, collected=None):
+    collected = collected or db.now()
+    old = db.one(conn, "SELECT * FROM articles WHERE url=?", (a["url"],))
+    if old and a.get("occurred_at"):
+        conn.exec_driver_sql(
+            "UPDATE events SET occurred_at=coalesce(occurred_at,?) WHERE id=?",
+            (a["occurred_at"], old["event_id"]),
+        )
+    if old and old["source_id"] != source["id"]:
+        conn.exec_driver_sql(
+            "INSERT OR IGNORE INTO article_feeds VALUES(?,?,?)", (old["id"], source["id"], collected)
+        )
+        return "unchanged", old["event_id"]
+    body_fp = fingerprint(a["summary"])
+    title_fp = fingerprint(a["title"])
+    if (
+        old
+        and old["published_at"] == a["published_at"]
+        and old["updated_at"] == a["updated_at"]
+        and old["body_fp"] == body_fp
+        and old["title_fp"] == title_fp
+        and (old["content"] or "") == a.get("content", "")
+    ):
+        return "unchanged", old["event_id"]
+    f = feature(a["title"], a["summary"])
+    channel, topic = classify(a["title"], a["summary"], source["channel"])
+    # Bare index links are dated by first observation and get zero recency points.
+    stamp = min(
+        max(x for x in (a["updated_at"], a["published_at"], "") if x is not None) or collected, collected
+    )
+    event_id = old["event_id"] if old else find_event(conn, a, f, stamp)
+    e = db.one(conn, "SELECT * FROM events WHERE id=?", (event_id,)) if event_id else None
+    origin = agency(source, a)
+    sources_before = (
+        db.rows(
+            conn,
+            """SELECT a.agency,a.summary,a.body_fp,s.kind FROM articles a
+      JOIN sources s ON s.id=a.source_id WHERE a.event_id=?""",
+            (event_id,),
+        )
+        if e
+        else []
+    )
+    if not e:
+        initial_conf = confidence(source["kind"], 1, a["title"])
+        initial_score, reasons = score_for(
+            f, channel, source["kind"], a["updated_at"] or a["published_at"], 1, 1, a["title"]
+        )
+        event_id = conn.exec_driver_sql(
+            """INSERT INTO events(title,summary,channel,region,topic,score,confidence,
+          score_reasons,entities,features,created_at,updated_at,published_at,source_name,origin_url)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                a["title"],
+                a["summary"],
+                channel,
+                region(f),
+                topic,
+                initial_score,
+                initial_conf,
+                dump(reasons),
+                dump(f["entities"]),
+                dump(f),
+                collected,
+                stamp,
+                a["published_at"],
+                source["name"],
+                a["url"],
+            ),
+        ).lastrowid
+    # An identical dispatch republished under another domain gets the original reporting lineage.
+    duplicate_origin = next(
+        (r["agency"] for r in sources_before if len(a["summary"]) >= 68 and r["body_fp"] == body_fp), None
+    )
+    origin = duplicate_origin or origin
+    if old:
+        # Older feed snapshots must not undo a newer known revision of the same URL.
+        if old["updated_at"] and a["updated_at"] and old["updated_at"] > a["updated_at"]:
+            return "unchanged", event_id
+        article_id = old["id"]
+        conn.exec_driver_sql(
+            """UPDATE articles SET title=?,summary=?,content=?,title_fp=?,body_fp=?,
+          published_at=COALESCE(?,published_at),updated_at=? WHERE id=?""",
+            (
+                a["title"],
+                a["summary"],
+                a.get("content", ""),
+                title_fp,
+                body_fp,
+                a["published_at"],
+                a["updated_at"],
+                article_id,
+            ),
+        )
+    else:
+        article_id = conn.exec_driver_sql(
+            """INSERT INTO articles(event_id,source_id,title,url,summary,content,agency,author,
+          title_fp,body_fp,published_at,updated_at,collected_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                event_id,
+                source["id"],
+                a["title"],
+                a["url"],
+                a["summary"],
+                a.get("content", ""),
+                origin,
+                a.get("author", ""),
+                title_fp,
+                body_fp,
+                a["published_at"],
+                a["updated_at"],
+                collected,
+            ),
+        ).lastrowid
+    conn.exec_driver_sql(
+        "INSERT OR IGNORE INTO article_feeds VALUES(?,?,?)", (article_id, source["id"], collected)
+    )
+    rev = e["revision"] if e else 1
+    material = not e
+    if e:
+        origins = {
+            r["agency"] for r in sources_before if r["kind"] not in ("community", "research", "aggregator")
+        }
+        trusted = source["kind"] not in ("community", "research", "aggregator")
+        if trusted:
+            origins.add(origin)
+        kinds = {r["kind"] for r in sources_before} | {source["kind"]}
+        highest = next(
+            k for k in ("official", "wire", "media", "research", "community", "aggregator") if k in kinds
+        )
+        was_confirmed = e["confidence"] == "官方发布"
+        independent_update = trusted and len(origins) >= 2 and len(origins) > e["independent_count"]
+        if old:
+            material = substantive(a, old)
+        else:
+            same_script = bool(re.search(r"[\u3400-\u9fff]", e["title"])) == bool(
+                re.search(r"[\u3400-\u9fff]", a["title"])
+            )
+            material = bool(
+                (source["kind"] == "official" and not was_confirmed)
+                or (
+                    not duplicate_origin
+                    and (independent_update or (trusted and same_script and substantive(a, e)))
+                )
+            )
+        if material:
+            rev += 1
+        # Preserve the newest event revision and show a Chinese rendition when equally authoritative.
+        primary = bool(
+            (old and a["url"] == e["origin_url"])
+            or (material and not old and stamp >= e["updated_at"] and source["name"] == e["source_name"])
+            or (source["kind"] == "official" and not was_confirmed)
+            or (
+                re.search(r"[\u3400-\u9fff]", a["title"])
+                and not re.search(r"[\u3400-\u9fff]", e["title"])
+                and (not was_confirmed or source["kind"] == "official")
+            )
+        )
+        evt_title = a["title"] if primary else e["title"]
+        final_conf = confidence(highest, len(origins), evt_title)
+        primary_feat = f if primary else json.loads(e["features"])
+        score, reasons = score_for(
+            primary_feat,
+            e["channel"],
+            highest,
+            max(stamp, e["updated_at"])
+            if e["published_at"] or a["published_at"] or a["updated_at"]
+            else None,
+            len(origins),
+            rev,
+            evt_title,
+        )
+        cnt = conn.exec_driver_sql(
+            "SELECT count(DISTINCT source_id) FROM articles WHERE event_id=?", (event_id,)
+        ).scalar()
+        conn.exec_driver_sql(
+            """UPDATE events SET revision=?,source_count=?,independent_count=?,confidence=?,score=?,score_reasons=?,
+          updated_at=?,title=?,summary=?,source_name=?,origin_url=?,features=?,entities=?,published_at=? WHERE id=?""",
+            (
+                rev,
+                cnt,
+                len(origins),
+                final_conf,
+                score,
+                dump(reasons),
+                max(e["updated_at"], stamp) if material else e["updated_at"],
+                evt_title,
+                a["summary"] if primary else e["summary"],
+                source["name"] if primary else e["source_name"],
+                a["url"] if primary else e["origin_url"],
+                dump(primary_feat),
+                dump(sorted(set(f["entities"]) | set(json.loads(e["entities"])))),
+                e["published_at"] or a["published_at"],
+                event_id,
+            ),
+        )
+    elif source["kind"] in ("community", "research", "aggregator"):
+        conn.exec_driver_sql("UPDATE events SET independent_count=0 WHERE id=?", (event_id,))
+    if a.get("occurred_at"):
+        conn.exec_driver_sql(
+            "UPDATE events SET occurred_at=coalesce(occurred_at,?) WHERE id=?", (a["occurred_at"], event_id)
+        )
+    if a.get("published_precision") == "day":
+        conn.exec_driver_sql("UPDATE articles SET published_precision='day' WHERE id=?", (article_id,))
+        conn.exec_driver_sql(
+            "UPDATE events SET published_precision='day' WHERE id=? AND origin_url=?", (event_id, a["url"])
+        )
+    if old and e and not e["published_at"] and a["published_at"] and a["url"] == e["origin_url"]:
+        conn.exec_driver_sql("UPDATE events SET updated_at=? WHERE id=?", (stamp, event_id))
+        conn.exec_driver_sql(
+            "UPDATE event_timeline SET at=? WHERE event_id=? AND revision=1 AND article_id=?",
+            (stamp, event_id, article_id),
+        )
+    if material:
+        conn.exec_driver_sql(
+            "INSERT INTO event_timeline(event_id,article_id,revision,at,title,summary) VALUES(?,?,?,?,?,?)",
+            (event_id, article_id, rev, stamp, a["title"], a["summary"]),
+        )
+    if keys(f):
+        conn.exec_driver_sql(
+            "INSERT OR IGNORE INTO event_keys(event_id,token) VALUES(?,?)", [(event_id, k) for k in keys(f)]
+        )
+    return "updated" if old else "added", event_id
