@@ -51,7 +51,7 @@ def enqueue(key, title, body, priority, url=None):
 
 
 def notify_system(key, message):
-    return enqueue("system:" + str(key), "NewsMasterAI · 系统提醒", str(message), "A")
+    return enqueue(f"system:{ledger.local_today()}:{key}", "NewsMasterAI · 系统提醒", str(message), "A")
 
 
 def notify_tracking(rule_id, event_id):
@@ -73,20 +73,28 @@ def notify_tracking(rule_id, event_id):
 def send_event(event, articles, result=None, immediate=False):
     if not articles:
         return "no_sources"
+    from .intelligence_ai import recent_sources
+
     with db.read() as conn:
         cfg = ledger.settings(conn, "notifications")
-    official = [r for r in articles if r["kind"] == "official"]
-    if all(r["kind"] in ("community", "aggregator") for r in articles):
+    fresh = [r for r in articles if recent_sources([r])]
+    if not fresh:
+        return "stale"
+    official = [r for r in fresh if r["kind"] == "official"]
+    if event["confidence"] == "未经证实" or all(r["kind"] in ("community", "aggregator") for r in fresh):
         return "rumor"
     # AI 仅微调等级。S 级实时公告可走本地快讯，无须等待云端。
     score = event["score"] if result is None else round(event["score"] * 0.8 + result["importance"] * 0.2)
     priority = "S" if score >= cfg["s_score"] else "A" if score >= cfg["a_score"] else "B"
     if priority == "B" or (immediate and not (priority == "S" and official)):
         return "digest"
-    src = (official or articles)[0]
+    src = (official or fresh)[0]
     title = result["title_zh"] if result else event["title"]
     summary = result["summary_zh"] if result else event["summary"]
-    body = f"{event['confidence']} · {src['name']} · {src['published_at'] or '来源未标注时间'}\n{summary}"
+    stamp = f"发布 {src['published_at']}" if src["published_at"] else ""
+    if src.get("updated_at") and src["updated_at"] != src["published_at"]:
+        stamp = (stamp + " · " if stamp else "") + f"更新 {src['updated_at']}"
+    body = f"{event['confidence']} · {src['name']} · {stamp}\n{summary}"
     return enqueue(
         f"event:{event['id']}:{event['revision']}", f"[{priority}] {title}", body, priority, src["url"]
     )

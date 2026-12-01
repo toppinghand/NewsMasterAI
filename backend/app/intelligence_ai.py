@@ -58,9 +58,9 @@ def event_material(event_id):
         articles = (
             db.rows(
                 conn,
-                """SELECT a.id,a.title,a.url,a.summary,a.published_at,s.name,s.kind
+                """SELECT a.id,a.title,a.url,a.summary,a.published_at,a.updated_at,s.name,s.kind
             FROM articles a JOIN sources s ON s.id=a.source_id WHERE a.event_id=?
-            ORDER BY a.published_at DESC, a.id DESC LIMIT 12""",
+            ORDER BY coalesce(a.updated_at,a.published_at) DESC, a.id DESC LIMIT 12""",
                 (event_id,),
             )
             if event
@@ -73,7 +73,8 @@ def recent_sources(articles, hours=36):
     now = datetime.now(timezone.utc)
     for article in articles:
         try:
-            when = datetime.fromisoformat(article["published_at"].replace("Z", "+00:00"))
+            source_time = article.get("updated_at") or article["published_at"]
+            when = datetime.fromisoformat(source_time.replace("Z", "+00:00"))
             if when.tzinfo and now - timedelta(hours=hours) <= when <= now + timedelta(minutes=10):
                 return True
         except (ValueError, AttributeError):
@@ -117,6 +118,7 @@ def make_request(tier, records, mode, max_tokens):
             "type": r["kind"],
             "title": r["title"],
             "published_at": r["published_at"],
+            "updated_at": r.get("updated_at"),
             "excerpt": r["summary"],
         }
         for r in sources

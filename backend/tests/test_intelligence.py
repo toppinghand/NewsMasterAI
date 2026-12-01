@@ -9,7 +9,7 @@ from fastapi import HTTPException
 import httpx
 import pytest
 
-from backend.app import db, intelligence as api
+from backend.app import db, intelligence as api, workspace
 from backend.app import intelligence_ai as ai, intelligence_notifications as push
 from backend.app import intelligence_store as ledger, intelligence_transport as transport
 
@@ -20,7 +20,7 @@ def run(coro):
 
 @pytest.fixture
 def isolated(tmp_path, monkeypatch):
-    old = db.DATA_DIR
+    old, old_engine = db.DATA_DIR, db.engine
     db.configure(tmp_path)
     for name in ("OPENAI_API_KEY", "BARK_DEVICE_KEY", "NEWSMASTER_OPENAI_HOSTS", "NEWSMASTER_BARK_HOSTS"):
         monkeypatch.delenv(name, raising=False)
@@ -36,7 +36,7 @@ def isolated(tmp_path, monkeypatch):
         )
         c.exec_driver_sql("CREATE TABLE sources(id INTEGER PRIMARY KEY,name TEXT,kind TEXT)")
         c.exec_driver_sql(
-            "CREATE TABLE articles(id INTEGER PRIMARY KEY,event_id INTEGER,source_id INTEGER,title TEXT,url TEXT,summary TEXT,published_at TEXT,collected_at TEXT)"
+            "CREATE TABLE articles(id INTEGER PRIMARY KEY,event_id INTEGER,source_id INTEGER,title TEXT,url TEXT,summary TEXT,published_at TEXT,collected_at TEXT,updated_at TEXT)"
         )
         c.exec_driver_sql("CREATE TABLE digests(id INTEGER PRIMARY KEY,items_json TEXT)")
         c.exec_driver_sql("INSERT INTO sources VALUES(1,'示例机构','official')")
@@ -44,12 +44,29 @@ def isolated(tmp_path, monkeypatch):
             "INSERT INTO events VALUES(1,'测试公告','测试摘要','AI人工智能',76,'官方发布',?,1)", (db.now(),)
         )
         c.exec_driver_sql(
-            "INSERT INTO articles VALUES(10,1,1,'A test announcement','https://example.org/news','Fixture report only',?,?)",
+            "INSERT INTO articles VALUES(10,1,1,'A test announcement','https://example.org/news','Fixture report only',?,?,NULL)",
             (db.now(), db.now()),
         )
-        c.exec_driver_sql("INSERT INTO digests VALUES(11,?)", (json.dumps([{"article_id": 10}]),))
+        c.exec_driver_sql(
+            "INSERT INTO digests VALUES(11,?)",
+            (
+                json.dumps(
+                    [
+                        {
+                            "article_id": 10,
+                            "url": "https://example.org/news",
+                            "title": "A test announcement",
+                            "summary": "Fixture report only",
+                            "published_at": db.now(),
+                        }
+                    ]
+                ),
+            ),
+        )
+    workspace.init()
     yield
-    db.configure(old)
+    db.engine.dispose()
+    db.DATA_DIR, db.engine = old, old_engine
 
 
 def configure(monkeypatch, tier_ids=(1, 2, 3)):
@@ -468,7 +485,7 @@ def test_wire_reprints_do_not_upgrade_to_flagship(isolated, monkeypatch):
         conn.exec_driver_sql("UPDATE events SET score=91")
         conn.exec_driver_sql("INSERT INTO sources VALUES(2,'转载媒体','media')")
         conn.exec_driver_sql(
-            "INSERT INTO articles VALUES(11,1,2,'A test announcement','https://example.org/reprint','Fixture report only',?,?)",
+            "INSERT INTO articles VALUES(11,1,2,'A test announcement','https://example.org/reprint','Fixture report only',?,?,NULL)",
             (db.now(), db.now()),
         )
 
@@ -538,3 +555,74 @@ def test_one_dollar_test_ceiling_applies_across_models_concurrently(isolated, mo
     with ThreadPoolExecutor(8) as pool:
         winners = list(pool.map(allocate, range(12)))
     assert sum(winners) == 2 and api.get_budget()["held_usd"] == 0.8
+
+
+def test_enabling_backfills_recent_only_and_never_pushes(isolated, monkeypatch):
+    configure(monkeypatch)
+    with db.read() as conn:
+        jobs = db.rows(conn, "SELECT kind,payload FROM jobs WHERE kind='analysis_only'")
+    assert len(jobs) == 1 and json.loads(jobs[0]["payload"]) == [1]
+
+    async def response(*args, **kwargs):
+        return model_response()
+
+    monkeypatch.setattr(transport, "send_http", response)
+    assert run(api.process_analysis_only(1))["status"] == "success"
+    assert api.notifications()["items"] == []
+    assert run(api.process_analysis_only(1))["status"] == "already_processed"
+    api.put_models({"enabled": False})
+    assert api.put_models({"enabled": True})["backfill_queued"] == 0
+
+
+def test_backfill_selects_at_most_fifty_fresh_events(isolated, monkeypatch):
+    with db.write() as conn:
+        for i in range(2, 65):
+            conn.exec_driver_sql(
+                "INSERT INTO events SELECT ?,title,summary,channel,?,confidence,updated_at,revision FROM events WHERE id=1",
+                (i, i),
+            )
+            conn.exec_driver_sql(
+                "INSERT INTO articles SELECT ?,?,source_id,title,url,summary,published_at,collected_at,NULL FROM articles WHERE id=10",
+                (i + 100, i),
+            )
+        conn.exec_driver_sql(
+            "UPDATE articles SET published_at='2000-01-01T00:00:00+00:00' WHERE event_id=64"
+        )
+    configure(monkeypatch)
+    with db.read() as conn:
+        ids = [
+            json.loads(x[0])[0]
+            for x in conn.exec_driver_sql("SELECT payload FROM jobs WHERE kind='analysis_only'")
+        ]
+    assert len(ids) == 50 and 64 not in ids and 63 in ids
+
+
+def test_digest_does_not_use_later_article_text(isolated, monkeypatch):
+    configure(monkeypatch)
+    with db.write() as conn:
+        conn.exec_driver_sql(
+            "UPDATE articles SET title='Tomorrow news',summary='New information, later correction.'"
+        )
+
+    async def response(method, url, headers=None, payload=None):
+        assert "Tomorrow news" not in payload["input"]
+        assert "later correction" not in payload["input"]
+        assert "test announcement" in payload["input"]
+        return model_response()
+
+    monkeypatch.setattr(transport, "send_http", response)
+    assert run(api.process_digest(11, "weekly", "test"))["status"] == "success"
+
+
+def test_old_story_new_publisher_revision_is_eligible(isolated, monkeypatch):
+    configure(monkeypatch)
+    with db.write() as conn:
+        conn.exec_driver_sql(
+            "UPDATE articles SET published_at='2000-01-01T00:00:00+00:00',updated_at=?", (db.now(),)
+        )
+
+    async def response(*args, **kwargs):
+        return model_response()
+
+    monkeypatch.setattr(transport, "send_http", response)
+    assert run(api.process_analysis_only(1))["status"] == "success"

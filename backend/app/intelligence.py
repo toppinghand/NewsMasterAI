@@ -151,6 +151,7 @@ def reconcile(usage_id: int, body: Reconciliation):
 
 @router.put("/models")
 def put_models(changes: dict):
+    queued = 0
     with db.write() as conn:
         old = ledger.settings(conn, "models")
         cfg = merge(ModelOptions, old, changes)
@@ -173,7 +174,44 @@ def put_models(changes: dict):
             if not os.getenv("OPENAI_API_KEY") or not names or not names.issubset(cfg["verified_models"]):
                 raise HTTPException(409, "启用前须配置密钥、核验账户模型列表，并填写可用模型及其真实价格")
         ledger.save(conn, "models", cfg, changes.keys())
-    return get_models()
+        if cfg["enabled"] and not old["enabled"]:
+            queued = queue_recent_analyses(conn)
+    return {**get_models(), "backfill_queued": queued}
+
+
+def queue_recent_analyses(conn):
+    from .scheduler import MAX_QUEUE
+    from .workspace import enqueue
+
+    occupied = conn.exec_driver_sql(
+        "SELECT count(*) FROM jobs WHERE status IN ('pending','running')"
+    ).scalar_one()
+    limit = min(50, max(0, MAX_QUEUE - occupied))
+    if limit == 0:
+        return 0
+    candidates = db.rows(
+        conn,
+        """SELECT e.id,e.revision FROM events e
+        WHERE EXISTS(SELECT 1 FROM articles a WHERE a.event_id=e.id AND julianday(coalesce(a.updated_at,a.published_at))
+                     BETWEEN julianday('now','-36 hours') AND julianday('now'))
+        AND NOT EXISTS(SELECT 1 FROM api_usage u WHERE u.work_key='event:'||e.id||':'||e.revision
+                       AND u.status<>'retryable')
+        AND NOT EXISTS(SELECT 1 FROM ai_analyses z WHERE z.event_id=e.id AND z.revision=e.revision)
+        ORDER BY e.score DESC,e.updated_at DESC,e.id DESC LIMIT ?""",
+        (limit,),
+    )
+    queued = 0
+    for row in candidates:
+        key = f"analysis-only:{row['id']}:{row['revision']}"
+        if enqueue(conn, key, "analysis_only", [row["id"]]):
+            queued += 1
+        else:
+            queued += conn.exec_driver_sql(
+                """UPDATE jobs SET status='pending',attempts=0,due_at=?,
+                finished_at=NULL,error='' WHERE job_key=? AND status IN ('done','failed')""",
+                (db.now(), key),
+            ).rowcount
+    return queued
 
 
 @router.post("/models/verify")
@@ -308,20 +346,7 @@ async def process_event(event_id: int):
     if not event or not ai.recent_sources(records):
         return {"status": "stale"}
     outbox.send_event(event, records, immediate=True)
-    conflict = any(
-        re.search(r"\b(denies|disputed|disagrees|conflict)\b|否认|争议|反驳", r["title"], re.I)
-        for r in records
-    )
-    result = await ai.analyze(
-        f"event:{event_id}:{event['revision']}",
-        event["revision"],
-        event_id,
-        None,
-        records,
-        event["score"],
-        conflict,
-        independent=event.get("independent_count", 1),
-    )
+    result = await analyze_material(event, records)
     if result["status"] in ("budget", "daily_budget"):
         notify_system(
             "budget:" + ledger.local_today().isoformat(),
@@ -331,6 +356,34 @@ async def process_event(event_id: int):
     if result["status"] in ("retryable", "cooldown"):
         raise RetryLater(result.get("retry_after_seconds", 120))
     return result
+
+
+async def process_analysis_only(event_id: int):
+    event, records = ai.event_material(event_id)
+    if not event or not ai.recent_sources(records):
+        return {"status": "stale"}
+    result = await analyze_material(event, records)
+    if result["status"] in ("retryable", "cooldown"):
+        raise RetryLater(result.get("retry_after_seconds", 120))
+    return result
+
+
+async def analyze_material(event, records):
+    event_id = event["id"]
+    conflict = any(
+        re.search(r"\b(denies|disputed|disagrees|conflict)\b|否认|争议|反驳", r["title"], re.I)
+        for r in records
+    )
+    return await ai.analyze(
+        f"event:{event_id}:{event['revision']}",
+        event["revision"],
+        event_id,
+        None,
+        records,
+        event["score"],
+        conflict,
+        independent=event.get("independent_count", 1),
+    )
 
 
 async def process_digest(digest_id: int, kind: str, body: str):
@@ -356,7 +409,28 @@ async def process_digest(digest_id: int, kind: str, body: str):
             else []
         )
         by_id = {r["id"]: r for r in entries}
-        records = [by_id[article_id] for article_id in ids if article_id in by_id]
+        records = []
+        for item in members:
+            article = by_id.get(item.get("article_id"))
+            if not article or item.get("url") != article["url"]:
+                continue
+            title = item.get("original_title") or item.get("title")
+            if not title:
+                continue
+            # 旧版已翻译的简报可能没有原文摘要。用可追溯的快照标题即可。
+            summary = (
+                item.get("original_summary", "") if item.get("original_title") else item.get("summary", "")
+            )
+            records.append(
+                {
+                    **article,
+                    "title": title,
+                    "summary": summary,
+                    "published_at": item.get("published_at"),
+                    "name": item.get("source_name") or article["name"],
+                    "kind": item.get("source_kind") or article["kind"],
+                }
+            )
     names = {"morning": "早报", "evening": "晚报", "weekly": "周报"}
     name = names.get(kind, kind)
     # 本地简报独立于云端生成。无凭据时仍可阅读或收到本地标题。
