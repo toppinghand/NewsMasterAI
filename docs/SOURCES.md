@@ -47,8 +47,20 @@ UTC 记录时间 2026-12-01T15:54:45+00:00。实测使用本机生产采集入�
 |[GitHub · xAI SDK](https://api.github.com/repos/xai-org/xai-sdk-python/releases/latest)|开源项目|60 分钟|unchanged|2026-12-01T15:54:43+00:00|1|2026-10-23T19:47:17+00:00|样本不足|免密公开 API，受 GitHub 访客频率限制|IT之家|
 |[Meta · 技术新闻](https://about.fb.com/news/feed/)|全球科技|10 分钟|unchanged|2026-12-01T15:54:43+00:00|10|2026-12-01T15:00:37+00:00|29.4 小时|本次公开请求无需凭据|IT之家|
 
-本轮成功 35/42 个来源。其中 27 个来源的档案包含过去30日内发表的报道。档案累计 1029 篇独立 URL 的报道，聚合为 1018 个事件。
+|[新华网 · 国际](https://www.news.cn/world/)|国际政治|15 分钟|ok（补测）|2026-12-01T15:59:47+00:00|3|2026-12-01（北京时间，精确到日）|样本不足|公开栏目及文章出版元数据，无需凭据|中新网 · 国际|
+
+第一轮全目录检查成功 35/42 个来源。其中 27 个来源的档案包含过去30日内发表的报道。档案累计 1029 篇独立 URL 的报道，聚合为 1018 个事件。
 
 发布者订阅入口可用于核对来源。 [中国新闻网](https://www.chinanews.com/rss/) · [人民网](https://politics.people.com.cn/ywkx/GB/368825/index.html) · [欧洲央行](https://www.ecb.europa.eu/home/html/rss.en.html) · [BBC](https://operations.bbc.co.uk/platform/feeds/NewsHeadlinesWorldEdition.htm)
 
 Reuters、AP 商业信息流未接入。系统记录可公开获取的订阅条目及其原文链接，识别注明的通讯社署名。精确原文时间缺失时保留空值；Anthropic 使用出版方提供的日期，published_precision=day。样本发稿间隔统计最近最多60个不同发稿时间，历史滞后源可查看最新时间。GDELT 搜索返回的是监测时间，不充当发布时间。GitHub 提交属于代码库动态，不代表正式产品发布。社区线索及未评审论文分别标记。
+
+随后补接第 43 个来源新华网国际。单源实测取回三条当日新闻；将最后一次全目录检查与补测合计，近期验证 36/43 成功，开发期间有 38/43 个来源至少一次真正入库。北京时间 2026-12-02 00:00:43 核对，档案累计 1,033 篇报道、1,022 个事件。
+
+## 指定候选与替代入口
+
+新华网采用公开国际频道中直接链接的文章，每 15 分钟最多核验三个当前标题和原页面的 publishdate。只精确到日，原文中缺失的摘要留空。初始对照核验发现，新华网官方老 RSS 目录中的中文国际、时政 XML 返回 2022 年 12 月的链接，英文 World/China RSS 首项为 2018 年，均不作为实时新闻使用。商业供稿服务另需订阅。中新网、人民网转载中明确署名的新华社报道保留其通讯社归属。[新华网国际频道](https://www.news.cn/world/) · [官方 RSS 目录](https://www.xinhuanet.com/english/rss/) · [新华社供稿服务](https://www.news.cn/xinhuashe/ggjs.htm)
+
+Reuters 与 AP 的内容分发 API 需要相应许可，本次未开通。国际覆盖使用联合国、BBC、Sky、NPR 及亚非拉媒体；经其他公开源取得且标注通讯社的报道显示署名。Hacker News 主站异常时保留其公开 Algolia 索引入口，CoinDesk 对应 Cointelegraph。两者均在目录中分别显示自己的访问状态。[Reuters 内容分发](https://reutersagency.com/content-delivery-platforms/content-delivery) · [AP Media API](https://developer.ap.org/ap-media-api/)
+
+AI 公司消息根据入口分级。OpenAI、Google DeepMind、Anthropic 有官方新闻入口；DeepSeek、通义、Kimi、智谱的仓库提交以及 xAI SDK 只代表这些项目的开发动态。Meta 新闻室、官方产品仓库、一般媒体和社区消息分别保留出处。

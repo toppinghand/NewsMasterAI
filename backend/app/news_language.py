@@ -233,16 +233,28 @@ def score_for(f, channel, kind, when, origins, revision, title, weight=1):
         or (len(leaders) >= 2 and actions & {"会谈", "访问", "签署"})
         or re.search(r"state of emergency|summit|evacuat|进入紧急状态|撤离|峰会|制裁", headline)
     )
-    ai_release = channel == "AI人工智能" and bool(actions & {"发布", "额度", "涨价", "降价"})
+    plan_change = bool(
+        re.search(r"pricing|subscription|usage limits?|quota|rate limits?|订阅|价格|配额|额度", headline)
+        and re.search(
+            r"cut[s]?|rais(?:e|es)|adjust[s]?|chang(?:e|es)|doubl(?:e|es)|lower[s]?|increas(?:e|es)|reduc(?:e|es)|new pricing|调整|涨价|降价|上调|下调|翻倍|提价",
+            headline,
+        )
+    )
+    emergency = bool(
+        re.search(r"declares? (?:a |an )?(?:national )?state of emergency|宣布.{0,10}进入紧急状态", headline)
+    )
+    major = major or emergency
+    ai_release = channel == "AI人工智能" and (bool(actions & {"发布", "涨价", "降价"}) or plan_change)
     named_model = any(
         re.match(r"(?:gpt|claude|gemini|deepseek|qwen|llama|grok|glm|kimi).*\d+", p) for p in f["products"]
     )
     confirmed_breaking = kind == "official" and (
         (
             ai_release
-            and (named_model or "额度" in actions or re.search(r"flagship|旗舰|subscription|订阅", headline))
+            and (named_model or plan_change or re.search(r"flagship|旗舰", headline))
             and not re.search(r"preview|beta|alpha|补丁|测试版|预览", headline)
         )
+        or emergency
         or (major and (concrete_quake or actions & {"停火", "加息", "降息"}))
     )
     parts = {

@@ -10,7 +10,8 @@ from fastapi import HTTPException
 
 from . import db
 from .news_net import download
-from .news_parse import parse
+from .news_parse import parse, iso, plain
+from .news_press import xinhua_meta
 from .news_store import ingest
 
 UTC = timezone.utc
@@ -100,6 +101,31 @@ def _commit(source, records, reply, key):
     return stats
 
 
+async def _xinhua_metadata(records):
+    # Fetch only missing, publicly linked articles. A broken response cannot
+    # give an undated announcement the current publication date.
+    for article in records:
+        with db.read() as conn:
+            prior = db.one(conn, "SELECT published_at,summary FROM articles WHERE url=?", (article["url"],))
+        if prior and prior["published_at"]:
+            article.update(prior, published_precision="day")
+            continue
+        response = await asyncio.wait_for(download(article["url"]), timeout=12)
+        if response.status != 200:
+            raise ValueError(f"新华网文章元数据 HTTP {response.status}")
+        meta = xinhua_meta(response.body)
+        date = meta.get("publishdate", "")
+        stamp = iso(date + "T00:00:00+08:00")
+        if not stamp:
+            raise ValueError("新华网文章未标明可验证的出版日期")
+        description = plain(meta.get("description", "")).strip(" -—")
+        article.update(
+            published_at=stamp,
+            published_precision="day",
+            summary=description if description != article["title"] else "",
+        )
+
+
 async def collect(source_id: int, force=False):
     stamp = db.now()
     key = uuid.uuid4().hex
@@ -149,6 +175,8 @@ async def collect(source_id: int, force=False):
         records = await asyncio.to_thread(
             parse, reply.body, source["adapter"], reply.final_url, source["name"]
         )
+        if source["adapter"] == "xinhua":
+            await _xinhua_metadata(records)
         return await asyncio.to_thread(_commit, source, records, reply, key)
     except (httpx.HTTPError, OSError, ValueError, TimeoutError) as exc:
         # Never echo untrusted body text, request credentials or proxy configuration.

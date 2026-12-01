@@ -11,7 +11,7 @@ from urllib.parse import urljoin, urlsplit
 import feedparser
 
 from .news_net import canonical_url
-from .news_press import anthropic_records
+from .news_press import anthropic_records, xinhua_listing
 
 UTC = timezone.utc
 
@@ -141,6 +141,8 @@ def parse(data, adapter, url, source_name):
                         )
         except (KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
             raise ValueError("公开 JSON 接口结构异常") from exc
+    elif adapter == "xinhua":
+        records = xinhua_listing(data)
     elif adapter == "anthropic":
         records = anthropic_records(data)
         if not records:
@@ -188,6 +190,8 @@ def agency(source, article):
     for name, pattern in wires.items():
         if re.search(pattern, line.strip(), re.I):
             return name
+    if domain in ("news.cn", "xinhuanet.com") or domain.endswith((".news.cn", ".xinhuanet.com")):
+        return "新华社"
     if "chinanews.com" in domain:
         return "中新社"
     if domain.endswith(".people.com.cn") or domain == "people.com.cn":

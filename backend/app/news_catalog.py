@@ -329,4 +329,5 @@ CATALOG = [
         "IT之家",
     ),
     ("Meta · 技术新闻", "https://about.fb.com/news/feed/", "全球科技", "official", 10, "rss", "IT之家"),
+    ("新华网 · 国际", "https://www.news.cn/world/", "国际政治", "wire", 15, "xinhua", "中新网 · 国际"),
 ]

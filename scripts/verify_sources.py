@@ -81,6 +81,18 @@ async def main():
             "Reuters、AP 商业信息流未接入。系统记录可公开获取的订阅条目及其原文链接，识别注明的通讯社署名。精确原文时间缺失时保留空值；Anthropic 使用出版方提供的日期，published_precision=day。样本发稿间隔统计最近最多60个不同发稿时间，历史滞后源可查看最新时间。GDELT 搜索返回的是监测时间，不充当发布时间。GitHub 提交属于代码库动态，不代表正式产品发布。社区线索及未评审论文分别标记。",
         ]
     )
+    lines.extend(
+        [
+            "",
+            """## 指定候选与替代入口
+
+新华网采用公开国际频道中直接链接的文章，每 15 分钟最多核验三个当前标题和原页面的 publishdate。只精确到日，原文中缺失的摘要留空。初始对照核验发现，新华网官方老 RSS 目录中的中文国际、时政 XML 返回 2022 年 12 月的链接，英文 World/China RSS 首项为 2018 年，均不作为实时新闻使用。商业供稿服务另需订阅。中新网、人民网转载中明确署名的新华社报道保留其通讯社归属。[新华网国际频道](https://www.news.cn/world/) · [官方 RSS 目录](https://www.xinhuanet.com/english/rss/) · [新华社供稿服务](https://www.news.cn/xinhuashe/ggjs.htm)
+
+Reuters 与 AP 的内容分发 API 需要相应许可，本次未开通。国际覆盖使用联合国、BBC、Sky、NPR 及亚非拉媒体；经其他公开源取得且标注通讯社的报道显示署名。Hacker News 主站异常时保留其公开 Algolia 索引入口，CoinDesk 对应 Cointelegraph。两者均在目录中分别显示自己的访问状态。[Reuters 内容分发](https://reutersagency.com/content-delivery-platforms/content-delivery) · [AP Media API](https://developer.ap.org/ap-media-api/)
+
+AI 公司消息根据入口分级。OpenAI、Google DeepMind、Anthropic 有官方新闻入口；DeepSeek、通义、Kimi、智谱的仓库提交以及 xAI SDK 只代表这些项目的开发动态。Meta 新闻室、官方产品仓库、一般媒体和社区消息分别保留出处。""",
+        ]
+    )
     location = Path(__file__).resolve().parents[1] / "docs" / "SOURCES.md"
     location.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"{success}/{len(observed)} sources; {totals}", flush=True)

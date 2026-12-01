@@ -61,3 +61,51 @@ def anthropic_records(data):
         if slug not in found or summary:
             found[slug] = rec
     return sorted(found.values(), key=lambda r: r[3], reverse=True)[:40]
+
+
+class XinhuaPage(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.articles = {}
+        self.meta = {}
+        self.url = None
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "meta" and attrs.get("name") in ("publishdate", "description"):
+            self.meta[attrs["name"]] = attrs.get("content", "")
+        if tag == "a":
+            link = attrs.get("href", "")
+            self.url = (
+                link
+                if re.fullmatch(r"https://www\.news\.cn/world/\d{8}/[a-z0-9]{32}/c\.html", link)
+                else None
+            )
+            self.text = []
+
+    def handle_data(self, data):
+        if self.url:
+            self.text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self.url:
+            title = " ".join("".join(self.text).split())
+            if len(title) >= 5:
+                self.articles.setdefault(self.url, title)
+            self.url = None
+
+
+def xinhua_listing(data):
+    parser = XinhuaPage()
+    parser.feed(data.decode("utf8", "replace"))
+    # The URL directory orders the candidates. Publication time comes from
+    # the article's publisher metadata, independently of the URL.
+    urls = sorted(parser.articles, key=lambda url: url.split("/")[-3], reverse=True)[:3]
+    return [(parser.articles[u], u, "", None, None, "新华网", "") for u in urls]
+
+
+def xinhua_meta(data):
+    parser = XinhuaPage()
+    parser.feed(data.decode("utf8", "replace"))
+    return parser.meta

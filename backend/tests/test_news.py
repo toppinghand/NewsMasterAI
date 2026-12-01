@@ -421,3 +421,31 @@ def test_related_entities_keep_different_releases_separate(archive):
     assert a != b
     linked = news.detail(a)["related"]
     assert linked[0]["id"] == b and "OpenAI" in linked[0]["shared"]
+
+
+def test_subscription_change_emergency_and_explainer_scores(archive):
+    policy = insert(
+        15, story("OpenAI changes ChatGPT Plus subscription pricing", "https://example.org/change")
+    )
+    handbook = insert(
+        15, story("Understanding your ChatGPT Plus plan and usage limits", "https://example.org/help")
+    )
+    emergency = insert(
+        1, story("Government declares national state of emergency", "https://example.org/emergency")
+    )
+    assert news.detail(policy)["score"] >= 85 and news.detail(emergency)["score"] >= 85
+    assert news.detail(handbook)["score_reasons"]["重大官方消息"] == 0
+
+
+def test_xinhua_metadata_comes_from_article(archive, monkeypatch):
+    url = "https://www.news.cn/world/20261201/" + "e" * 32 + "/c.html"
+    data = f'<a href="{url}">真实新闻标题（隔离测试）</a><a href="/world/">栏目页</a>'.encode()
+    rows = news_parse.parse(data, "xinhua", "https://www.news.cn/world/", "新华网")
+    assert len(rows) == 1 and rows[0]["published_at"] is None
+
+    async def metadata(*args):
+        return Download(200, {}, b'<meta name="publishdate" content="2026-11-28">', url)
+
+    monkeypatch.setattr(news_collect, "download", metadata)
+    asyncio.run(news_collect._xinhua_metadata(rows))
+    assert rows[0]["published_at"] == "2026-11-27T16:00:00+00:00" and rows[0]["published_precision"] == "day"
