@@ -1,0 +1,947 @@
+import { useEffect, useState, type FormEvent } from "react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Bookmark,
+  BookOpen,
+  ChevronRight,
+  FileText,
+  Globe2,
+  Search,
+  ThumbsDown,
+  ThumbsUp,
+} from "lucide-react";
+import {
+  address,
+  api,
+  cnChannels,
+  editions,
+  EventList,
+  go,
+  Heading,
+  kinds,
+  Meta,
+  Pager,
+  publication,
+  safeUrl,
+  Section,
+  splitList,
+  stamp,
+  State,
+  Tabs,
+  useCommand,
+  useData,
+  type Article,
+  type Digest,
+  type EventRow,
+  type Items,
+} from "./shared";
+
+interface Overview {
+  counts: {
+    events: number;
+    articles: number;
+    sources: number;
+    healthy_sources: number;
+  };
+  last_collect?: string;
+  now: string;
+}
+export function Home() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const interval = 300_000;
+    let last = Date.now();
+    const refresh = () => {
+      if (!document.hidden && Date.now() - last >= interval) {
+        last = Date.now();
+        setVersion((v) => v + 1);
+      }
+    };
+    const timer = window.setInterval(refresh, interval);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, []);
+  const dash = useData<Overview>("/dashboard", version),
+    lead = useData<Items<EventRow>>("/events?limit=8&sort=score", version),
+    recent = useData<Items<EventRow>>("/events?limit=36&sort=recent", version),
+    ai = useData<Items<EventRow>>(
+      "/events?scope=ai&limit=4&sort=score",
+      version,
+    );
+  const main = lead.data?.items[0],
+    items = lead.data?.items.slice(1, 6) || [];
+  const counts = new Map<string, number>();
+  const wire = (recent.data?.items || [])
+    .filter((e) => {
+      const count = counts.get(e.source_name) || 0;
+      counts.set(e.source_name, count + 1);
+      return count < 2;
+    })
+    .slice(0, 6);
+  return (
+    <>
+      <Heading
+        title="全球要闻"
+        desc={
+          dash.data?.last_collect
+            ? "最近采集 " + stamp(dash.data.last_collect) + "（北京时间）"
+            : "新闻总览与重要事件"
+        }
+      >
+        <a className="button" href="#/digests">
+          <BookOpen size={16} />
+          阅读简报
+        </a>
+      </Heading>
+      <div className="front-grid">
+        <div className="front-main">
+          <div className="section-heading">
+            <h2>焦点报道</h2>
+            <span className="micro">按重要性排序</span>
+          </div>
+          {lead.error ? (
+            <State error={lead.error} retry={lead.refresh} />
+          ) : lead.data ? (
+            <div className="lead">
+              <div className="lead-story">
+                {main ? (
+                  <>
+                    <Meta e={main} />
+                    <h2>
+                      <a href={"#/event/" + main.id}>
+                        {main.title_zh || main.title}
+                      </a>
+                    </h2>
+                    {(main.summary_zh || main.summary) && (
+                      <p className="lead-summary">
+                        {main.summary_zh || main.summary}
+                      </p>
+                    )}
+                    <a href={"#/event/" + main.id} className="read-link">
+                      阅读事件
+                      <ArrowRight size={16} />
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    <span className="channel">新闻采集</span>
+                    <h2>等待首批报道</h2>
+                    <p>启用公开新闻源后，采集到的重点事件将出现在这里。</p>
+                    <a className="read-link" href="#/sources">
+                      查看新闻源
+                      <ArrowRight size={16} />
+                    </a>
+                  </>
+                )}
+              </div>
+              <figure className="atlas">
+                <img src="/atlas.jpg" alt="原创版画风格的地球栏目插画" />
+                <figcaption>全球要闻 · 栏目插画</figcaption>
+              </figure>
+            </div>
+          ) : (
+            <State loading />
+          )}
+          <Section title="重点新闻" href="/channels">
+            {items.length ? (
+              <EventList items={items} />
+            ) : lead.data ? (
+              <State title="暂无更多重点新闻" />
+            ) : (
+              !lead.error && <State loading />
+            )}
+          </Section>
+        </div>
+        <aside>
+          <Section title="最新动态" href="/events" action="事件流">
+            {recent.error ? (
+              <State error={recent.error} retry={recent.refresh} />
+            ) : wire.length ? (
+              <ol className="wire">
+                {wire.map((e) => (
+                  <li key={e.id}>
+                    <time
+                      title={publication(
+                        e.updated_at,
+                        e.updated_at === e.published_at
+                          ? e.published_precision
+                          : undefined,
+                        true,
+                      )}
+                    >
+                      {publication(
+                        e.updated_at,
+                        e.updated_at === e.published_at
+                          ? e.published_precision
+                          : undefined,
+                      )}
+                      {!e.published_at ? " 收录" : ""}
+                    </time>
+                    <a href={"#/event/" + e.id}>{e.title_zh || e.title}</a>
+                    <small>{e.source_name}</small>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <State loading={!recent.data} title="暂无动态" />
+            )}
+          </Section>
+          <Section title="AI 行业情报" href="/ai" action="专题">
+            {ai.error ? (
+              <State error={ai.error} retry={ai.refresh} />
+            ) : ai.data?.items.length ? (
+              <div className="mini-list">
+                {ai.data.items.map((e) => (
+                  <a href={"#/event/" + e.id} key={e.id}>
+                    <small>{e.topic || e.confidence}</small>
+                    {e.title_zh || e.title}
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <State loading={!ai.data} title="暂无 AI 报道" />
+            )}
+          </Section>
+        </aside>
+      </div>
+    </>
+  );
+}
+const aiTopics = [
+  "模型发布",
+  "价格与额度",
+  "开发工具",
+  "研究评测",
+  "算力芯片",
+  "多模态",
+  "行业合作",
+  "公司动态",
+];
+export function Listing({
+  view,
+  params,
+}: {
+  view: "ai" | "channels" | "library" | "events";
+  params: URLSearchParams;
+}) {
+  const q = params.get("q") || "",
+    page = Math.max(1, Number(params.get("page")) || 1),
+    channel = params.get("channel") || "",
+    tab = params.get("tab") || "all",
+    sort = params.get("sort") || (view === "events" ? "recent" : "score"),
+    topic = params.get("topic") || "",
+    kind = params.get("kind") || "",
+    tag = params.get("tag") || "";
+  const [input, setInput] = useState(q),
+    [tagInput, setTagInput] = useState(tag);
+  useEffect(() => {
+    setInput(q);
+    setTagInput(tag);
+  }, [q, tag, view]);
+  function change(changes: Record<string, string | number>) {
+    go(
+      address("/" + view, {
+        ...Object.fromEntries(params),
+        page: 1,
+        ...changes,
+      }),
+    );
+  }
+  const feed = useData<Items<EventRow>>(
+    address("/events", {
+      q,
+      channel,
+      page,
+      limit: 15,
+      sort,
+      scope: view === "ai" ? "ai" : tab === "history" ? "history" : "all",
+      saved: tab === "saved" ? "true" : null,
+      topic,
+      kind,
+      tag,
+    }),
+  );
+  const title = {
+    ai: "AI 行业情报",
+    channels: "新闻频道",
+    library: "新闻知识库",
+    events: "事件追踪",
+  }[view];
+  const desc = {
+    ai: "模型发布、产品价格与研究进展，按消息来源查阅。",
+    channels: "按主题查阅已采集的全球报道。",
+    library: "检索新闻全文，回看收藏、标签和阅读记录。",
+    events: "按最近更新排列，打开事件可查看来源与进展时间线。",
+  }[view];
+  return (
+    <>
+      <Heading title={title} desc={desc} />
+      {view === "library" && (
+        <Tabs
+          label="知识库范围"
+          value={tab}
+          onChange={(v) => change({ tab: v })}
+          items={Object.entries({
+            all: "全部报道",
+            saved: "我的收藏",
+            history: "阅读历史",
+          })}
+        />
+      )}
+      <form
+        className="filters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          change({ q: input.trim(), tag: tagInput.trim() });
+        }}
+      >
+        <label className="searchbox">
+          <Search size={17} />
+          <input
+            aria-label="搜索新闻"
+            placeholder={
+              view === "ai" ? "搜索公司、模型或产品" : "搜索标题、正文或实体"
+            }
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+          />
+        </label>
+        {view === "library" && (
+          <input
+            className="tag-filter"
+            aria-label="标签筛选"
+            placeholder="按标签筛选"
+            value={tagInput}
+            onChange={(e) => setTagInput(e.target.value)}
+          />
+        )}
+        <button type="submit">搜索</button>
+        {view === "ai" ? (
+          <>
+            <select
+              aria-label="AI 主题"
+              value={topic}
+              onChange={(e) => change({ topic: e.target.value })}
+            >
+              <option value="">全部主题</option>
+              {aiTopics.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+            <select
+              aria-label="来源类型"
+              value={kind}
+              onChange={(e) => change({ kind: e.target.value })}
+            >
+              <option value="">全部来源类型</option>
+              {Object.entries(kinds).map(([v, t]) => (
+                <option value={v} key={v}>
+                  {t}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : (
+          <select
+            aria-label="频道"
+            value={channel}
+            onChange={(e) => change({ channel: e.target.value })}
+          >
+            <option value="">全部频道</option>
+            {cnChannels.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        )}
+        <select
+          aria-label="排序"
+          value={sort}
+          onChange={(e) => change({ sort: e.target.value })}
+        >
+          <option value="score">重要优先</option>
+          <option value="recent">最近更新</option>
+        </select>
+      </form>
+      <div className="result-count">
+        {feed.data
+          ? (feed.data.total ?? feed.data.items.length) + " 条事件"
+          : feed.error
+            ? "读取失败"
+            : "正在查询…"}
+      </div>
+      {feed.error ? (
+        <State error={feed.error} retry={feed.refresh} />
+      ) : !feed.data ? (
+        <State loading />
+      ) : feed.data.items.length ? (
+        <>
+          <EventList items={feed.data.items} />
+          <Pager
+            page={page}
+            total={feed.data.total || 0}
+            size={15}
+            change={(p) => change({ page: p })}
+          />
+        </>
+      ) : (
+        <State
+          title={
+            tab === "saved"
+              ? "暂无收藏"
+              : tab === "history"
+                ? "暂无阅读记录"
+                : "未找到匹配的事件"
+          }
+        >
+          {tab === "saved" ? (
+            "打开事件，点击「收藏」即可在这里找到。"
+          ) : (
+            <a href="#/sources">查看新闻源状态</a>
+          )}
+        </State>
+      )}
+    </>
+  );
+}
+interface Analysis {
+  tier: number;
+  revision: number;
+  model: string;
+  created_at: string;
+  result: {
+    title_zh?: string;
+    summary_zh?: string;
+    claims?: { kind: string; text: string; source_ids: number[] }[];
+  };
+  sources: { id: number; url: string; title: string; name: string }[];
+}
+const claimKinds: Record<string, string> = {
+  confirmed: "已核实事实",
+  reported: "单方报道",
+  viewpoint: "来源观点",
+  inference: "AI 推断",
+  rumor: "未经证实",
+  question: "待核实问题",
+};
+function AnalysisEntries({ items }: { items: Analysis[] }) {
+  return (
+    <>
+      {items.map((entry, i) => (
+        <div className="analysis" key={i}>
+          <div className="meta">
+            版本 {entry.revision} · 第 {entry.tier} 级 · {entry.model} ·{" "}
+            {stamp(entry.created_at)}
+          </div>
+          {entry.result.claims?.map((c, j) => (
+            <div className="claim" key={j}>
+              <b>{claimKinds[c.kind] || c.kind}</b>
+              <p>{c.text}</p>
+              {c.source_ids.map((k) => {
+                const s = entry.sources.find((v) => v.id === k);
+                return s && safeUrl(s.url) ? (
+                  <a
+                    key={k}
+                    target="_blank"
+                    rel="noreferrer"
+                    href={safeUrl(s.url)}
+                  >
+                    {s.name || s.title} ↗{" "}
+                  </a>
+                ) : null;
+              })}
+            </div>
+          ))}
+        </div>
+      ))}
+    </>
+  );
+}
+export function Detail({ id, tab }: { id: number; tab: string }) {
+  const item = useData<
+      EventRow & {
+        articles: Article[];
+        related?: { id: number; title: string; channel: string; updated_at: string }[];
+        timeline: { at: string; title: string; article_id: number }[];
+      }
+    >("/events/" + id),
+    analysis = useData<Items<Analysis>>("/events/" + id + "/analysis"),
+    cmd = useCommand(),
+    e = item.data;
+  const [tagText, setTags] = useState(""),
+    [editing, setEditing] = useState(false);
+  useEffect(() => {
+    setEditing(false);
+    if (id > 0)
+      api("/events/" + id + "/feedback", "POST", { action: "read" }).catch(
+        () => {},
+      );
+  }, [id]);
+  async function feedback(action: string, tags?: string[]) {
+    const ok = await cmd.run(
+      () => api("/events/" + id + "/feedback", "POST", { action, tags }),
+      "已更新阅读偏好",
+    );
+    if (ok) {
+      setEditing(false);
+      item.refresh();
+    }
+  }
+  if (!e)
+    return (
+      <State error={item.error} retry={item.refresh} loading={!item.error} />
+    );
+  const latest =
+      analysis.data?.items.filter((r) => r.revision === e.revision) || [],
+    historical =
+      analysis.data?.items.filter((r) => r.revision !== e.revision) || [],
+    a = latest[0],
+    section = ["overview", "sources", "timeline"].includes(tab)
+      ? tab
+      : "overview";
+  return (
+    <article className="detail">
+      <a className="crumb" href="#/events">
+        <Globe2 size={14} />
+        事件追踪
+        <ChevronRight size={13} />
+        事件详情
+      </a>
+      <Meta e={e} />
+      <h1>{a?.result?.title_zh || e.title_zh || e.title}</h1>
+      {(a?.result?.title_zh || e.title_zh) &&
+        (a?.result?.title_zh || e.title_zh) !== e.title && (
+          <p className="original">{e.title}</p>
+        )}
+      <div className="detail-meta">
+        <span>{e.confidence}</span>
+        <span>重要性 {Math.round(e.score)}</span>
+        <span>{e.independent_count ?? "—"} 个独立来源</span>
+      </div>
+      <div className="actions reader-actions">
+        <button
+          disabled={cmd.busy}
+          aria-pressed={Boolean(e.saved)}
+          onClick={() => feedback(e.saved ? "unsave" : "save")}
+        >
+          <Bookmark size={15} fill={e.saved ? "currentColor" : "none"} />
+          {e.saved ? "已收藏" : "收藏"}
+        </button>
+        <button
+          disabled={cmd.busy}
+          aria-pressed={e.feedback === "like"}
+          onClick={() => feedback(e.feedback === "like" ? "clear" : "like")}
+        >
+          <ThumbsUp size={15} />
+          喜欢
+        </button>
+        <button
+          disabled={cmd.busy}
+          aria-pressed={e.feedback === "dislike"}
+          onClick={() =>
+            feedback(e.feedback === "dislike" ? "clear" : "dislike")
+          }
+        >
+          <ThumbsDown size={15} />
+          不感兴趣
+        </button>
+        <button
+          onClick={() => {
+            setTags((e.tags || []).join("，"));
+            setEditing(!editing);
+          }}
+        >
+          编辑标签
+        </button>
+      </div>
+      {editing && (
+        <form
+          className="filters"
+          onSubmit={(s) => {
+            s.preventDefault();
+            feedback("tags", splitList(tagText));
+          }}
+        >
+          <input
+            aria-label="事件标签"
+            value={tagText}
+            placeholder="多个标签用逗号隔开"
+            onChange={(v) => setTags(v.target.value)}
+          />
+          <button disabled={cmd.busy}>保存标签</button>
+        </form>
+      )}
+      {cmd.feedback}
+      {e.tags?.length ? (
+        <div className="pills">
+          {e.tags.map((t) => (
+            <a key={t} href={"#" + address("/library", { tag: t })}>
+              {t}
+            </a>
+          ))}
+        </div>
+      ) : null}
+      <Tabs
+        label="事件视图"
+        items={Object.entries({
+          overview: "报道概览",
+          sources: "来源对照 · " + e.articles.length,
+          timeline: "事件时间线",
+        })}
+        value={section}
+        onChange={(v) => go(address("/event/" + id, { tab: v }))}
+      />
+      {section === "overview" ? (
+        <div className="reading-grid">
+          <div>
+            <Section
+              title={
+                a?.result?.summary_zh || e.summary_zh ? "中文摘要" : "来源摘要"
+              }
+            >
+              <p className="reading-copy">
+                {a?.result?.summary_zh ||
+                  e.summary_zh ||
+                  e.summary ||
+                  "来源未提供摘要。请查看原始报道。"}
+              </p>
+              {safeUrl(e.origin_url) && (
+                <a
+                  className="text-link"
+                  target="_blank"
+                  rel="noreferrer"
+                  href={safeUrl(e.origin_url)}
+                >
+                  查看原始报道
+                  <ArrowUpRight size={16} />
+                </a>
+              )}
+            </Section>
+            <Section title="分析与核实">
+              {analysis.error ? (
+                <State error={analysis.error} retry={analysis.refresh} />
+              ) : !analysis.data ? (
+                <State loading />
+              ) : latest.length ? (
+                <AnalysisEntries items={latest} />
+              ) : (
+                <p className="subtle">
+                  当前进展尚无 AI 分析。可在模型设置查看配置和授权状态。
+                </p>
+              )}
+              {historical.length > 0 && (
+                <details className="panel">
+                  <summary>历史版本分析 · {historical.length} 份</summary>
+                  <div className="form-content">
+                    <AnalysisEntries items={historical} />
+                  </div>
+                </details>
+              )}
+            </Section>
+          </div>
+          <aside>
+            <Section title="事件资料">
+              <dl className="kv">
+                <dt>所属地区</dt>
+                <dd>{e.region || "待提取"}</dd>
+                <dt>事件发生</dt>
+                <dd>
+                  {e.occurred_at ? stamp(e.occurred_at, "full") : "来源未明确"}
+                </dd>
+                <dt>最近更新</dt>
+                <dd>
+                  {publication(
+                    e.updated_at,
+                    e.updated_at === e.published_at
+                      ? e.published_precision
+                      : undefined,
+                    true,
+                  )}
+                </dd>
+                <dt>主题</dt>
+                <dd>{e.topic || e.channel}</dd>
+              </dl>
+              {e.entities?.length ? (
+                <div className="pills">
+                  {e.entities.map((t) => (
+                    <a key={t} href={"#" + address("/library", { q: t })}>
+                      {t}
+                    </a>
+                  ))}
+                </div>
+              ) : null}
+            </Section>
+            {Boolean(e.related?.length) && (
+              <Section title="相关历史">
+                <div className="mini-list">
+                  {e.related?.map((r) => (
+                    <a key={r.id} href={"#/event/" + r.id}>
+                      <small>{r.channel} · {stamp(r.updated_at)}</small>
+                      {r.title}
+                    </a>
+                  ))}
+                </div>
+              </Section>
+            )}
+            {e.score_reasons && (
+              <Section title="评分依据">
+                <dl className="kv">
+                  {Object.entries(e.score_reasons).map(([k, v]) => (
+                    <div key={k}>
+                      <dt>{k}</dt>
+                      <dd>{String(v)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Section>
+            )}
+          </aside>
+        </div>
+      ) : section === "sources" ? (
+        <Section title="各来源报道">
+          {e.articles.map((a) => (
+            <div className="source-article" key={a.id}>
+              <div className="meta">
+                {a.source_name} · {kinds[a.kind] || a.kind}
+                {a.agency ? " · " + a.agency : ""}
+              </div>
+              <h3>{a.title}</h3>
+              <p>{a.summary}</p>
+              {a.content && a.content !== a.summary && (
+                <details className="panel">
+                  <summary>阅读采集正文</summary>
+                  <div className="form-content reading-copy">{a.content}</div>
+                </details>
+              )}
+              <div className="meta">
+                <span>
+                  发布{" "}
+                  {publication(a.published_at, a.published_precision, true)}
+                </span>
+                <span>采集 {stamp(a.collected_at, "full")}</span>
+                {a.updated_at && (
+                  <span>
+                    更新{" "}
+                    {publication(
+                      a.updated_at,
+                      a.updated_at === a.published_at
+                        ? a.published_precision
+                        : undefined,
+                      true,
+                    )}
+                  </span>
+                )}
+              </div>
+              {safeUrl(a.url) && (
+                <a
+                  href={safeUrl(a.url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-link"
+                >
+                  访问来源
+                  <ArrowUpRight size={15} />
+                </a>
+              )}
+            </div>
+          ))}
+        </Section>
+      ) : (
+        <Section title="进展时间线">
+          {e.timeline.length ? (
+            <ol className="wire">
+              {e.timeline.map((t, i) => (
+                <li key={i}>
+                  <time>{stamp(t.at, "full")}</time>
+                  <strong>{t.title}</strong>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <State title="暂无进展记录" />
+          )}
+        </Section>
+      )}
+    </article>
+  );
+}
+export function Markdown({ text }: { text: string }) {
+  // Only render the headings, links and lists used by local digests. Imported text stays in React text nodes.
+  return (
+    <div className="digest-body">
+      {text
+        .split(/\r?\n/)
+        .filter((l) => l.trim())
+        .map((line, i) => {
+          const title = /^(#{1,4})\s+(.+)/.exec(line);
+          const raw = title ? title[2] : line.replace(/^[-*]\s+/, "• ");
+          const parts = raw
+            .split(/(\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g)
+            .map((s, j) => {
+              const link = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/.exec(s);
+              return link && safeUrl(link[2]) ? (
+                <a
+                  key={j}
+                  href={safeUrl(link[2])}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {link[1]} ↗
+                </a>
+              ) : (
+                s
+              );
+            });
+          return title ? <h3 key={i}>{parts}</h3> : <p key={i}>{parts}</p>;
+        })}
+    </div>
+  );
+}
+export function Digests({ selected }: { selected: number }) {
+  const list = useData<Items<Digest>>("/digests"),
+    id = selected || list.data?.items[0]?.id || 0,
+    detail = useData<Digest>(id ? "/digests/" + id : null),
+    cloud = useData<Items<Analysis>>(
+      id ? "/digests/" + id + "/analysis" : null,
+    ),
+    cmd = useCommand(),
+    [kind, setKind] = useState("morning"),
+    [edition, setEdition] = useState("brief");
+  async function generate(e: FormEvent) {
+    e.preventDefault();
+    await cmd.run(async () => {
+      const result = await api<{ id: number }>("/digests", "POST", { kind });
+      list.refresh();
+      if (result.id === id) detail.refresh();
+      else if (result.id) go("/digests/" + result.id);
+    }, "简报已生成");
+  }
+  return (
+    <>
+      <Heading
+        title="每日简报"
+        desc="北京时间 08:00 早报、19:30 晚报，每周日 10:00 周报。"
+      />
+      <form className="filters" onSubmit={generate}>
+        <label>
+          手动生成
+          <select value={kind} onChange={(e) => setKind(e.target.value)}>
+            {Object.entries(editions).map(([v, t]) => (
+              <option value={v} key={v}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="primary" disabled={cmd.busy}>
+          <FileText size={16} />
+          {cmd.busy ? "正在生成…" : "生成简报"}
+        </button>
+      </form>
+      {cmd.feedback}
+      {list.error ? (
+        <State error={list.error} retry={list.refresh} />
+      ) : !list.data ? (
+        <State loading />
+      ) : (
+        <div className="digest-layout">
+          <aside>
+            <Section title="历史简报">
+              {list.data.items.length ? (
+                list.data.items.map((d) => (
+                  <a
+                    className={
+                      "digest-index " + (id === d.id ? "selected" : "")
+                    }
+                    key={d.id}
+                    href={"#/digests/" + d.id}
+                  >
+                    <small>{stamp(d.created_at, "full")}</small>
+                    <strong>{d.title}</strong>
+                  </a>
+                ))
+              ) : (
+                <State title="暂无历史简报" />
+              )}
+            </Section>
+          </aside>
+          <div>
+            {id ? (
+              detail.error ? (
+                <State error={detail.error} retry={detail.refresh} />
+              ) : !detail.data ? (
+                <State loading />
+              ) : (
+                <>
+                  <div className="meta">
+                    {editions[detail.data.kind]} ·{" "}
+                    {stamp(detail.data.created_at)}
+                  </div>
+                  <h2 className="digest-title">{detail.data.title}</h2>
+                  <div className="action-row">
+                    <Tabs
+                      label="简报篇幅"
+                      value={edition}
+                      onChange={setEdition}
+                      items={Object.entries({
+                        brief: "简要版",
+                        full: "完整版",
+                      })}
+                    />
+                    <div className="actions">
+                      {["md", "html", "eml"].map((f) => (
+                        <a
+                          key={f}
+                          className="text-link"
+                          href={address("/api/digests/" + id + "/export", {
+                            format: f,
+                            edition,
+                          })}
+                          download
+                          title={
+                            f === "eml"
+                              ? "下载无收件人的邮件草稿，打开后可自行填写并发送"
+                              : undefined
+                          }
+                        >
+                          {f === "eml"
+                            ? "邮件草稿 EML"
+                            : "导出 " + f.toUpperCase()}
+                        </a>
+                      ))}
+                    </div>
+                  </div>
+                  <Markdown
+                    text={
+                      (edition === "brief"
+                        ? detail.data.brief
+                        : detail.data.body) || "本时段暂无可收录事件。"
+                    }
+                  />
+                  <Section title="综合分析">
+                    {cloud.error ? (
+                      <State error={cloud.error} retry={cloud.refresh} />
+                    ) : !cloud.data ? (
+                      <State loading />
+                    ) : cloud.data.items.length ? (
+                      <AnalysisEntries items={cloud.data.items} />
+                    ) : (
+                      <p className="subtle">本期尚无模型综合分析。</p>
+                    )}
+                  </Section>
+                </>
+              )
+            ) : (
+              <State title="还没有可阅读的简报">
+                可以手动生成当前时段简报，也可等待下次定时生成。
+              </State>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

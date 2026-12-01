@@ -1,0 +1,489 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  CircleAlert,
+  Inbox,
+  LoaderCircle,
+  RefreshCw,
+} from "lucide-react";
+
+export interface EventRow {
+  id: number;
+  title: string;
+  title_zh?: string;
+  summary_zh?: string;
+  summary: string;
+  channel: string;
+  region?: string;
+  score: number;
+  confidence: string;
+  updated_at: string;
+  revision: number;
+  source_count: number;
+  independent_count?: number;
+  source_name: string;
+  origin_url?: string;
+  entities?: string[];
+  tags?: string[];
+  saved: boolean;
+  feedback?: string;
+  occurred_at?: string;
+  published_at?: string;
+  published_precision?: string;
+  topic?: string;
+  score_reasons?: Record<string, number>;
+  read_at?: string;
+}
+export interface Article {
+  id: number;
+  title: string;
+  summary: string;
+  url: string;
+  source_name: string;
+  kind: string;
+  content?: string;
+  published_at?: string;
+  published_precision?: string;
+  collected_at?: string;
+  updated_at?: string;
+  agency?: string;
+}
+export interface Source {
+  id: number;
+  name: string;
+  url: string;
+  channel: string;
+  kind: string;
+  enabled: boolean;
+  interval_minutes: number;
+  last_success?: string;
+  last_error?: string;
+  last_count?: number;
+  next_fetch?: string;
+}
+export interface Digest {
+  id: number;
+  kind: string;
+  title: string;
+  created_at: string;
+  body: string;
+  brief: string;
+  items?: unknown[];
+}
+export interface Rule {
+  id: number;
+  name: string;
+  keywords: string[];
+  sources: number[];
+  interval_minutes: number;
+  min_score: number;
+  notify: boolean;
+  enabled: boolean;
+}
+export interface Items<T> {
+  items: T[];
+  total?: number;
+}
+export const kinds: Record<string, string> = {
+  official: "官方公告",
+  media: "新闻媒体",
+  wire: "通讯社",
+  community: "社区消息",
+  research: "研究论文",
+  aggregator: "新闻聚合",
+};
+export const editions: Record<string, string> = {
+  morning: "早报",
+  evening: "晚报",
+  weekly: "周报",
+};
+export const cnChannels = [
+  "全球要闻",
+  "AI人工智能",
+  "国际政治",
+  "全球科技",
+  "全球财经",
+  "中国动态",
+  "数字货币",
+  "科学前沿",
+  "开源项目",
+  "社会新闻",
+  "游戏娱乐",
+];
+export function stamp(
+  v?: string | null,
+  mode: "short" | "full" | "clock" = "short",
+) {
+  if (!v) return "—";
+  const d = new Date(v);
+  if (Number.isNaN(d.valueOf())) return "—";
+  return new Intl.DateTimeFormat("zh-CN", {
+    timeZone: "Asia/Shanghai",
+    hour12: false,
+    ...(mode === "clock"
+      ? {}
+      : mode === "full"
+        ? { year: "numeric", month: "2-digit", day: "2-digit" }
+        : { month: "2-digit", day: "2-digit" }),
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(d);
+}
+export const money = (n?: number | null, precise = false) =>
+  n == null
+    ? "—"
+    : new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: 2,
+        maximumFractionDigits: precise || (n > 0 && n < 0.01) ? 6 : 2,
+      }).format(n);
+export function safeUrl(url?: string | null) {
+  if (!url) return undefined;
+  try {
+    const u = new URL(url);
+    return ["https:", "http:"].includes(u.protocol) &&
+      !u.username &&
+      !u.password
+      ? u.href
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+export function fmtError(d: unknown): string {
+  if (typeof d === "string") return d;
+  if (Array.isArray(d))
+    return d
+      .map((x) =>
+        typeof x === "object" && x !== null && "msg" in x
+          ? String(x.msg)
+          : "参数错误",
+      )
+      .join("；");
+  return "服务无法处理请求";
+}
+export async function api<T>(
+  path: string,
+  method = "GET",
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  const response = await fetch("/api" + path, {
+    method,
+    signal,
+    headers:
+      body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok)
+    throw Error(
+      data?.detail
+        ? fmtError(data.detail)
+        : "请求失败（HTTP " + response.status + "）",
+    );
+  return data as T;
+}
+export function useData<T>(path: string | null, version = 0) {
+  const [revision, reload] = useState(0),
+    [state, setState] = useState<{
+      key: string | null;
+      data?: T;
+      error?: string;
+    }>({ key: null });
+  const refresh = useCallback(() => reload((i) => i + 1), []);
+  useEffect(() => {
+    if (!path) return;
+    const ac = new AbortController();
+    setState((s) =>
+      s.key === path ? { key: path, data: s.data } : { key: path },
+    );
+    api<T>(path, "GET", undefined, ac.signal)
+      .then((data) => {
+        if (!ac.signal.aborted) setState({ key: path, data });
+      })
+      .catch((e) => {
+        if (!ac.signal.aborted)
+          setState({ key: path, error: String(e.message || e) });
+      });
+    return () => ac.abort();
+  }, [path, revision, version]);
+  return {
+    data: state.key === path ? state.data : undefined,
+    error: state.key === path ? state.error : undefined,
+    refresh,
+  };
+}
+export function useCommand() {
+  const [busy, setBusy] = useState(false),
+    [message, setMessage] = useState(""),
+    [failed, setFailed] = useState(false);
+  const lock = useRef(false);
+  async function run(work: () => Promise<unknown>, success = "已保存") {
+    if (lock.current) return false;
+    lock.current = true;
+    setBusy(true);
+    setMessage("");
+    try {
+      await work();
+      setFailed(false);
+      setMessage(success);
+      return true;
+    } catch (e) {
+      setFailed(true);
+      setMessage(e instanceof Error ? e.message : "请求失败");
+      return false;
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  return {
+    busy,
+    run,
+    message,
+    feedback: message ? (
+      <p
+        role={failed ? "alert" : "status"}
+        className={"notice " + (failed ? "bad" : "ok")}
+      >
+        {message}
+      </p>
+    ) : null,
+  };
+}
+function listen(f: () => void) {
+  window.addEventListener("hashchange", f);
+  return () => window.removeEventListener("hashchange", f);
+}
+export function useRoute() {
+  const hash = useSyncExternalStore(
+    listen,
+    () => location.hash.slice(1) || "/",
+  );
+  const [p, s] = hash.split("?");
+  return {
+    path: p.startsWith("/") ? p : "/",
+    params: new URLSearchParams(s),
+    hash,
+  };
+}
+export function address(
+  path: string,
+  opts: Record<string, string | number | boolean | undefined | null> = {},
+) {
+  const p = new URLSearchParams();
+  Object.entries(opts).forEach(([k, v]) => {
+    if (v != null && String(v) !== "") p.set(k, String(v));
+  });
+  return path + (p.size ? "?" + p : "");
+}
+export const go = (to: string) => {
+  location.hash = to;
+};
+export function State({
+  error,
+  retry,
+  loading,
+  title,
+  children,
+}: {
+  error?: string;
+  retry?: () => void;
+  loading?: boolean;
+  title?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="state" aria-live="polite">
+      {error ? (
+        <CircleAlert />
+      ) : loading ? (
+        <LoaderCircle className="spin" />
+      ) : (
+        <Inbox />
+      )}
+      <strong>
+        {error ? "暂时无法读取" : loading ? "正在读取…" : title || "暂无记录"}
+      </strong>
+      {error && <p>{error}</p>}
+      {children && <div>{children}</div>}
+      {error && retry && (
+        <button onClick={retry}>
+          <RefreshCw size={14} />
+          重试
+        </button>
+      )}
+    </section>
+  );
+}
+export function Section({
+  title,
+  href,
+  action,
+  children,
+}: {
+  title: string;
+  href?: string;
+  action?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <section className="section">
+      <div className="section-heading">
+        <h2>{title}</h2>
+        {href && (
+          <a className="text-link" href={"#" + href}>
+            {action || "查看全部"}
+            <ArrowRight size={14} />
+          </a>
+        )}
+      </div>
+      {children}
+    </section>
+  );
+}
+export function Heading({
+  title,
+  desc,
+  children,
+}: {
+  title: string;
+  desc?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="page-head">
+      <div>
+        <h1>{title}</h1>
+        {desc && <p>{desc}</p>}
+      </div>
+      {children && <div className="actions">{children}</div>}
+    </div>
+  );
+}
+export function Pager({
+  page,
+  total,
+  size,
+  change,
+}: {
+  page: number;
+  total: number;
+  size: number;
+  change: (n: number) => void;
+}) {
+  const max = Math.max(1, Math.ceil(total / size));
+  return total > size ? (
+    <div className="pager">
+      <span>
+        {total} 条事件 · 第 {page} / {max} 页
+      </span>
+      <button
+        aria-label="上一页"
+        disabled={page <= 1}
+        onClick={() => change(page - 1)}
+      >
+        <ChevronLeft size={16} />
+      </button>
+      <button
+        aria-label="下一页"
+        disabled={page >= max}
+        onClick={() => change(page + 1)}
+      >
+        <ChevronRight size={16} />
+      </button>
+    </div>
+  ) : null;
+}
+export function publication(v?: string, precision?: string, full = false) {
+  if (precision === "day" && v) {
+    const day = /^\d{4}-\d{2}-\d{2}/.exec(v);
+    if (day) return day[0] + "（日期）";
+  }
+  return stamp(v, full ? "full" : "short");
+}
+export function Meta({ e }: { e: EventRow }) {
+  return (
+    <div className="meta">
+      <span className="channel">{e.channel}</span>
+      <span>{e.source_name || "来源待整理"}</span>
+      <time>
+        {e.published_at
+          ? publication(e.published_at, e.published_precision)
+          : stamp(e.updated_at) + " 收录"}
+      </time>
+    </div>
+  );
+}
+export function EventList({ items }: { items: EventRow[] }) {
+  return (
+    <div className="event-list">
+      {items.map((e) => (
+        <article key={e.id}>
+          <div>
+            <Meta e={e} />
+            <a className="list-title" href={"#/event/" + e.id}>
+              {e.title_zh || e.title}
+            </a>
+            {(e.summary_zh || e.summary) && (
+              <p className="clamp2">{e.summary_zh || e.summary}</p>
+            )}
+          </div>
+          <div className="row-side">
+            <span>{e.confidence}</span>
+            {e.source_count > 1 && <small>{e.source_count} 个来源</small>}
+            <a
+              aria-label={"阅读 " + (e.title_zh || e.title)}
+              href={"#/event/" + e.id}
+            >
+              <ArrowRight size={17} />
+            </a>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
+export function Tabs({
+  items,
+  value,
+  onChange,
+  label,
+}: {
+  items: [string, string][];
+  value: string;
+  onChange: (v: string) => void;
+  label: string;
+}) {
+  return (
+    <div className="tabs" role="group" aria-label={label}>
+      {items.map(([id, t]) => (
+        <button
+          type="button"
+          key={id}
+          aria-pressed={id === value}
+          className={id === value ? "active" : ""}
+          onClick={() => onChange(id)}
+        >
+          {t}
+        </button>
+      ))}
+    </div>
+  );
+}
+export const splitList = (s: string) =>
+  s
+    .split(/[,，、\n]/)
+    .map((t) => t.trim())
+    .filter(Boolean);

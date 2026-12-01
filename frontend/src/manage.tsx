@@ -1,0 +1,949 @@
+import { useState, type FormEvent } from "react";
+import {
+  ArrowDownToLine,
+  ArrowUpRight,
+  Database,
+  Edit3,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
+  Save,
+  Trash2,
+} from "lucide-react";
+import {
+  api,
+  cnChannels,
+  EventList,
+  Heading,
+  kinds,
+  safeUrl,
+  Section,
+  splitList,
+  stamp,
+  State,
+  useCommand,
+  useData,
+  type EventRow,
+  type Items,
+  type Rule,
+  type Source,
+} from "./shared";
+import { Models } from "./paid";
+
+const values = (f: HTMLFormElement) => new FormData(f);
+const str = (v: FormData, k: string) => String(v.get(k) ?? "");
+const number = (v: FormData, k: string) => Number(str(v, k));
+type Mutate = (work: () => Promise<unknown>, msg?: string) => Promise<boolean>;
+
+function RuleForm({
+  item,
+  sources,
+  submit,
+  close,
+  busy,
+}: {
+  item?: Rule;
+  sources: Source[];
+  submit: (f: Omit<Rule, "id">) => void;
+  close: () => void;
+  busy: boolean;
+}) {
+  return (
+    <form
+      className="editor"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = values(e.currentTarget);
+        submit({
+          name: str(f, "name").trim(),
+          keywords: splitList(str(f, "keywords")),
+          sources: f.getAll("source").map(Number),
+          interval_minutes: number(f, "interval"),
+          min_score: number(f, "score"),
+          enabled: f.has("enabled"),
+          notify: f.has("notify"),
+        });
+      }}
+    >
+      <h3>{item ? "编辑追踪规则" : "新建追踪规则"}</h3>
+      <div className="form-grid">
+        <label>
+          名称
+          <input
+            name="name"
+            defaultValue={item?.name}
+            required
+            maxLength={80}
+          />
+        </label>
+        <label>
+          关键词组合
+          <input
+            name="keywords"
+            defaultValue={item?.keywords.join("，")}
+            required
+            placeholder="例如 OpenAI+模型，ChatGPT+额度"
+          />
+        </label>
+        <label>
+          检查间隔（分钟）
+          <input
+            type="number"
+            name="interval"
+            min="1"
+            max="10080"
+            defaultValue={item?.interval_minutes || 15}
+            required
+          />
+        </label>
+        <label>
+          最低重要性
+          <input
+            type="number"
+            min="0"
+            max="100"
+            name="score"
+            defaultValue={item?.min_score ?? 0}
+            required
+          />
+        </label>
+      </div>
+      <p className="hint">
+        逗号分隔不同组合，组合内以 + 连接必须同时出现的关键词。
+      </p>
+      <fieldset>
+        <legend>来源范围 · 留空表示全部来源</legend>
+        <div className="checks">
+          {sources.map((s) => (
+            <label key={s.id}>
+              <input
+                type="checkbox"
+                name="source"
+                value={s.id}
+                defaultChecked={item?.sources.includes(s.id)}
+              />
+              {s.name}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="checks">
+        <label>
+          <input
+            type="checkbox"
+            name="enabled"
+            defaultChecked={item?.enabled ?? true}
+          />
+          启用规则
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            name="notify"
+            defaultChecked={item?.notify ?? false}
+          />
+          有重要进展时推送
+        </label>
+      </div>
+      <div className="actions">
+        <button className="primary" disabled={busy}>
+          保存规则
+        </button>
+        <button type="button" onClick={close}>
+          取消
+        </button>
+      </div>
+    </form>
+  );
+}
+export function Tracking() {
+  const rules = useData<Items<Rule>>("/tracking"),
+    sources = useData<Items<Source>>("/sources"),
+    cmd = useCommand(),
+    [edit, setEdit] = useState<number | null>(null),
+    [del, setDel] = useState<number | null>(null),
+    [chosen, pick] = useState(0),
+    records = useData<Items<EventRow>>(
+      chosen ? "/tracking/" + chosen + "/events" : null,
+    );
+  const items = rules.data?.items || [];
+  async function save(rule: Omit<Rule, "id">) {
+    if (
+      await cmd.run(
+        () =>
+          api(
+            edit ? "/tracking/" + edit : "/tracking",
+            edit ? "PATCH" : "POST",
+            rule,
+          ),
+        "追踪规则已保存",
+      )
+    ) {
+      setEdit(null);
+      rules.refresh();
+      records.refresh();
+    }
+  }
+  return (
+    <>
+      <Heading title="自定义追踪" desc="按关键词、来源和重要性跟进关心的话题。">
+        <button className="primary" onClick={() => setEdit(0)}>
+          <Plus size={15} />
+          新建规则
+        </button>
+      </Heading>
+      {cmd.feedback}
+      {edit !== null &&
+        (sources.error ? (
+          <State error={sources.error} retry={sources.refresh} />
+        ) : !sources.data ? (
+          <State loading />
+        ) : (
+          <RuleForm
+            key={edit}
+            item={items.find((r) => r.id === edit)}
+            sources={sources.data.items}
+            busy={cmd.busy}
+            close={() => setEdit(null)}
+            submit={save}
+          />
+        ))}
+      {rules.error ? (
+        <State error={rules.error} retry={rules.refresh} />
+      ) : !rules.data ? (
+        <State loading />
+      ) : items.length ? (
+        <div className="rule-list">
+          {items.map((r) => (
+            <article key={r.id}>
+              <div className="meta">
+                {r.enabled ? "追踪中" : "已暂停"} · 每 {r.interval_minutes} 分钟
+                · 阈值 {r.min_score}
+              </div>
+              <h3>{r.name}</h3>
+              <p>{r.keywords.join(" / ")}</p>
+              <div className="actions">
+                <button onClick={() => pick(chosen === r.id ? 0 : r.id)}>
+                  {chosen === r.id ? "收起进展" : "查看进展"}
+                </button>
+                <button onClick={() => setEdit(r.id)}>
+                  <Edit3 size={14} />
+                  编辑
+                </button>
+                <button
+                  disabled={cmd.busy}
+                  onClick={() =>
+                    cmd.run(
+                      async () => {
+                        await api("/tracking/" + r.id, "PATCH", {
+                          enabled: !r.enabled,
+                        });
+                        rules.refresh();
+                      },
+                      r.enabled ? "规则已暂停" : "规则已启用",
+                    )
+                  }
+                >
+                  {r.enabled ? <Pause size={14} /> : <Play size={14} />}{" "}
+                  {r.enabled ? "暂停" : "启用"}
+                </button>
+                <button
+                  aria-label={"删除规则 " + r.name}
+                  onClick={() => setDel(r.id)}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+              {del === r.id && (
+                <div className="confirm">
+                  <strong>删除「{r.name}」及其匹配记录？</strong>
+                  <button onClick={() => setDel(null)}>取消</button>
+                  <button
+                    className="danger"
+                    disabled={cmd.busy}
+                    onClick={() =>
+                      cmd.run(async () => {
+                        await api("/tracking/" + r.id, "DELETE");
+                        setDel(null);
+                        if (chosen === r.id) pick(0);
+                        rules.refresh();
+                      }, "已删除规则")
+                    }
+                  >
+                    确认删除
+                  </button>
+                </div>
+              )}
+              {chosen === r.id && (
+                <Section title="匹配事件">
+                  {records.error ? (
+                    <State error={records.error} retry={records.refresh} />
+                  ) : records.data?.items.length ? (
+                    <EventList items={records.data.items} />
+                  ) : (
+                    <State loading={!records.data} title="暂无匹配进展" />
+                  )}
+                </Section>
+              )}
+            </article>
+          ))}
+        </div>
+      ) : (
+        <State title="尚未创建追踪规则">
+          点击「新建规则」，添加想持续跟进的公司、技术或事件。
+        </State>
+      )}
+    </>
+  );
+}
+function SourceRow({
+  s,
+  run,
+  busy,
+  reload,
+}: {
+  s: Source;
+  run: Mutate;
+  busy: boolean;
+  reload: () => void;
+}) {
+  const [interval, setInterval] = useState(String(s.interval_minutes));
+  async function collect() {
+    await run(async () => {
+      const r = await api<{ status: string; error?: string; added?: number }>(
+        "/sources/" + s.id + "/collect",
+        "POST",
+      );
+      reload();
+      if (["paused", "busy", "backoff"].includes(r.status))
+        throw Error(
+          (
+            {
+              paused: "该来源已暂停",
+              busy: "采集任务正在执行",
+              backoff: "来源处于退避窗口，请等待下次采集",
+            } as Record<string, string>
+          )[r.status],
+        );
+      if (["error", "failed"].includes(r.status))
+        throw Error(r.error || "采集失败，请查看来源状态");
+    }, "采集已处理，请查看最近结果");
+  }
+  return (
+    <tr>
+      <td>
+        <b>{s.name}</b>
+        <small>
+          {s.channel} · {kinds[s.kind] || s.kind}
+        </small>
+        {safeUrl(s.url) && (
+          <a
+            className="text-link"
+            href={safeUrl(s.url)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            订阅地址
+            <ArrowUpRight size={12} />
+          </a>
+        )}
+      </td>
+      <td>
+        {s.last_error ? (
+          <>
+            <span className="signal warn">采集异常</span>
+            <small>{s.last_error}</small>
+          </>
+        ) : (
+          <span className={"signal " + (s.last_success ? "good" : "")}>
+            {s.last_success ? "已连通" : "待验证"}
+          </span>
+        )}
+        <small>最近成功 {stamp(s.last_success)}</small>
+        {s.last_success && s.last_count != null && (
+          <small>上次返回 {s.last_count} 条</small>
+        )}
+      </td>
+      <td>
+        <form
+          className="inline"
+          onSubmit={(e) => {
+            e.preventDefault();
+            run(async () => {
+              await api("/sources/" + s.id, "PATCH", {
+                interval_minutes: Number(interval),
+              });
+              reload();
+            }, "采集频率已更新");
+          }}
+        >
+          <input
+            value={interval}
+            onChange={(v) => setInterval(v.target.value)}
+            type="number"
+            min="5"
+            max="10080"
+            required
+            aria-label={s.name + "采集间隔（分钟）"}
+          />
+          <button
+            aria-label={"保存 " + s.name + " 采集间隔"}
+            disabled={busy || interval === String(s.interval_minutes)}
+          >
+            <Save size={14} />
+          </button>
+        </form>
+        {s.enabled && s.next_fetch && <small>下次 {stamp(s.next_fetch)}</small>}
+      </td>
+      <td>
+        <div className="actions">
+          <button
+            disabled={busy}
+            onClick={() =>
+              run(
+                async () => {
+                  await api("/sources/" + s.id, "PATCH", {
+                    enabled: !s.enabled,
+                  });
+                  reload();
+                },
+                s.enabled ? "已暂停来源" : "已启用来源",
+              )
+            }
+          >
+            {s.enabled ? "暂停" : "启用"}
+          </button>
+          <button disabled={busy || !s.enabled} onClick={collect}>
+            采集
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+export function Sources() {
+  const list = useData<Items<Source>>("/sources"),
+    cmd = useCommand(),
+    [open, setOpen] = useState(false),
+    [filter, setFilter] = useState("");
+  async function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = values(e.currentTarget);
+    if (
+      await cmd.run(
+        () =>
+          api("/sources", "POST", {
+            name: str(f, "name"),
+            url: str(f, "url"),
+            channel: str(f, "channel"),
+            kind: str(f, "kind"),
+            interval_minutes: number(f, "interval"),
+          }),
+        "已添加新闻源",
+      )
+    ) {
+      setOpen(false);
+      list.refresh();
+    }
+  }
+  const shown = list.data?.items.filter((s) =>
+    (s.name + " " + s.channel).toLowerCase().includes(filter.toLowerCase()),
+  );
+  return (
+    <>
+      <Heading
+        title="新闻源管理"
+        desc="查看公开订阅源的最近成功时间、失败原因与采集频率。"
+      >
+        <button className="primary" onClick={() => setOpen(!open)}>
+          <Plus size={15} />
+          添加新闻源
+        </button>
+      </Heading>
+      {cmd.feedback}
+      {open && (
+        <form className="editor" onSubmit={add}>
+          <h3>添加公开 RSS / Atom 来源</h3>
+          <div className="form-grid">
+            <label>
+              名称
+              <input required name="name" maxLength={80} />
+            </label>
+            <label>
+              订阅地址
+              <input required name="url" type="url" placeholder="https://" />
+            </label>
+            <label>
+              频道
+              <select name="channel">
+                {cnChannels.map((t) => (
+                  <option key={t}>{t}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              来源类型
+              <select name="kind" defaultValue="media">
+                {Object.entries(kinds).map(([v, t]) => (
+                  <option key={v} value={v}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              采集间隔（分钟）
+              <input
+                required
+                type="number"
+                name="interval"
+                min="5"
+                max="10080"
+                defaultValue={15}
+              />
+            </label>
+          </div>
+          <div className="actions">
+            <button className="primary" disabled={cmd.busy}>
+              保存新闻源
+            </button>
+            <button type="button" onClick={() => setOpen(false)}>
+              取消
+            </button>
+          </div>
+        </form>
+      )}
+      <div className="filters">
+        <input
+          aria-label="筛选新闻源"
+          placeholder="按名称或频道筛选"
+          value={filter}
+          onChange={(e) => setFilter(e.target.value)}
+        />
+        <button disabled={cmd.busy} onClick={list.refresh}>
+          <RefreshCw size={14} />
+          刷新状态
+        </button>
+      </div>
+      {list.error ? (
+        <State error={list.error} retry={list.refresh} />
+      ) : !shown ? (
+        <State loading />
+      ) : !shown.length ? (
+        <State title="没有匹配的来源" />
+      ) : (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>来源与频道</th>
+                <th>采集状态</th>
+                <th>间隔（分钟）</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((s) => (
+                <SourceRow
+                  key={s.id + "-" + s.interval_minutes}
+                  s={s}
+                  busy={cmd.busy}
+                  run={cmd.run}
+                  reload={list.refresh}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+interface Preferences {
+  channel_weights: Record<string, number>;
+  blocked_topics: string[];
+  disk_budget_gb: number;
+  network_workers: number;
+  backup_keep_days: number;
+}
+function PreferencesForm({
+  p,
+  refresh,
+}: {
+  p: Preferences;
+  refresh: () => void;
+}) {
+  const cmd = useCommand();
+  return (
+    <form
+      className="editor"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const f = values(e.currentTarget),
+          channel_weights = Object.fromEntries(
+            cnChannels.map((c) => [c, number(f, c)]),
+          );
+        cmd.run(async () => {
+          await api("/settings", "PATCH", {
+            channel_weights,
+            blocked_topics: splitList(str(f, "blocked")),
+            disk_budget_gb: number(f, "disk"),
+            network_workers: number(f, "workers"),
+            backup_keep_days: number(f, "days"),
+          });
+          refresh();
+        });
+      }}
+    >
+      <h3>阅读与存储偏好</h3>
+      <div className="form-grid">
+        <label>
+          屏蔽主题
+          <input
+            name="blocked"
+            defaultValue={p.blocked_topics.join("，")}
+            placeholder="多个主题用逗号隔开"
+          />
+        </label>
+        <label>
+          数据库容量预算（GB）
+          <input
+            required
+            type="number"
+            name="disk"
+            min=".05"
+            max="500"
+            step=".01"
+            defaultValue={p.disk_budget_gb}
+          />
+        </label>
+        <label>
+          采集并发数
+          <input
+            required
+            type="number"
+            name="workers"
+            min="1"
+            max="4"
+            defaultValue={p.network_workers}
+          />
+        </label>
+        <label>
+          自动备份保留天数
+          <input
+            required
+            type="number"
+            name="days"
+            min="2"
+            max="180"
+            defaultValue={p.backup_keep_days}
+          />
+        </label>
+      </div>
+      <fieldset>
+        <legend>频道权重</legend>
+        <div className="form-grid weights">
+          {cnChannels.map((c) => (
+            <label key={c}>
+              {c}
+              <input
+                type="number"
+                name={c}
+                min="0"
+                max="2"
+                step="0.1"
+                defaultValue={p.channel_weights[c] ?? 1}
+                required
+              />
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <button disabled={cmd.busy} className="primary">
+        保存偏好
+      </button>
+      {cmd.feedback}
+    </form>
+  );
+}
+export function Settings() {
+  const p = useData<Preferences>("/settings");
+  return (
+    <>
+      <Heading
+        title="系统设置"
+        desc="管理本地阅读偏好、存储预算与三级 AI 模型。"
+      />
+      {p.error ? (
+        <State error={p.error} retry={p.refresh} />
+      ) : p.data ? (
+        <PreferencesForm p={p.data} refresh={p.refresh} />
+      ) : (
+        <State loading />
+      )}
+      <Models />
+    </>
+  );
+}
+type RecordData = Record<string, string | number | boolean | null>;
+interface Ops {
+  jobs: RecordData[];
+  logs: (RecordData | string)[];
+  backups: (RecordData | string)[];
+  health: RecordData;
+  queue: Record<string, number>;
+}
+const labels: Record<string, string> = {
+  storage_state: "磁盘状态",
+  queue_state: "队列状态",
+  digest_cursor: "简报调度位置",
+  bytes: "文件大小",
+  db_bytes: "数据库大小",
+  free_bytes: "磁盘可用空间",
+  last_wake: "上次恢复调度",
+  finished_at: "结束时间",
+  status: "状态",
+  created_at: "创建时间",
+  updated_at: "更新时间",
+  at: "时间",
+  level: "级别",
+  message: "消息",
+  action: "操作",
+  details: "详情",
+  kind: "任务类型",
+  id: "编号",
+  error: "错误",
+  attempts: "尝试次数",
+  due_at: "到期时间",
+  run_at: "执行时间",
+  size: "大小",
+  name: "名称",
+  size_bytes: "字节数",
+  queue_depth: "积压任务",
+  database_mb: "数据库（MB）",
+  db_mb: "数据库（MB）",
+  disk_free_gb: "可用磁盘（GB）",
+  last_tick: "最近调度",
+  uptime_seconds: "已运行（秒）",
+  scheduler: "调度器",
+  time: "时间",
+  available_at: "可执行时间",
+  disk_budget_gb: "容量预算（GB）",
+  path: "位置",
+  modified_at: "修改时间",
+  last_error: "错误",
+  pending: "等待中",
+  running: "执行中",
+  done: "完成",
+  failed: "失败",
+};
+function display(k: string, v: unknown) {
+  if (v == null) return "—";
+  if (
+    ["bytes", "db_bytes", "free_bytes"].includes(k) &&
+    Number.isFinite(Number(v))
+  )
+    return Number(v) > 1e9
+      ? (Number(v) / 1073741824).toFixed(2) + " GB"
+      : (Number(v) / 1048576).toFixed(2) + " MB";
+  if (typeof v === "object") return JSON.stringify(v);
+  if (typeof v === "boolean") return v ? "是" : "否";
+  if (
+    typeof v === "string" &&
+    (k.endsWith("_at") || ["at", "time", "last_tick", "last_wake"].includes(k))
+  ) {
+    const formatted = stamp(v, "full");
+    if (formatted !== "—") return formatted;
+  }
+  return String(v);
+}
+function rows(
+  items: (RecordData | string)[] | undefined,
+  action?: (r: RecordData) => React.ReactNode,
+) {
+  if (!items?.length) return <State title="暂无记录" />;
+  return (
+    <div className="records">
+      {items.map((r, i) =>
+        typeof r === "string" ? (
+          <article key={i}>{r}</article>
+        ) : (
+          <article key={i}>
+            <dl className="inline-kv">
+              {Object.entries(r)
+                .filter(([k, v]) => v != null && k !== "payload")
+                .map(([k, v]) => (
+                  <div key={k}>
+                    <dt>{labels[k] || k}</dt>
+                    <dd>{display(k, v)}</dd>
+                  </div>
+                ))}
+            </dl>
+            {action?.(r)}
+          </article>
+        ),
+      )}
+    </div>
+  );
+}
+function Retention({ refresh }: { refresh: () => void }) {
+  const [days, setDays] = useState("365"),
+    [plan, setPlan] = useState<{ days: number; eligible: number } | null>(null),
+    [removed, setRemoved] = useState<number | null>(null),
+    cmd = useCommand();
+  return (
+    <details className="panel">
+      <summary>清理历史归档</summary>
+      <form
+        className="form-content"
+        onSubmit={(e) => {
+          e.preventDefault();
+          cmd.run(async () => {
+            setRemoved(null);
+            setPlan(await api("/ops/retention?days=" + Number(days)));
+          }, "预览已更新");
+        }}
+      >
+        <p>保留收藏、阅读反馈、追踪、简报、分析及费用依据涉及的事件。</p>
+        <label>
+          保留天数{" "}
+          <input
+            type="number"
+            value={days}
+            onChange={(e) => {
+              setPlan(null);
+              setDays(e.target.value);
+            }}
+            min="30"
+            max="3650"
+            required
+          />
+        </label>{" "}
+        <button disabled={cmd.busy}>预览可清理数量</button>
+        {plan && (
+          <div className="confirm">
+            <strong>{plan.eligible} 个事件符合清理条件</strong>
+            {plan.eligible > 0 && (
+              <button
+                className="danger"
+                type="button"
+                disabled={cmd.busy}
+                onClick={() =>
+                  cmd.run(async () => {
+                    const r = await api<{ removed: number }>(
+                      "/ops/retention",
+                      "POST",
+                      { days: plan.days, confirm: true },
+                    );
+                    setRemoved(r.removed);
+                    setPlan(null);
+                    refresh();
+                  }, "清理完成")
+                }
+              >
+                确认永久清理
+              </button>
+            )}
+          </div>
+        )}
+        {cmd.feedback}
+        {removed !== null && <p>已清理 {removed} 个事件。</p>}
+      </form>
+    </details>
+  );
+}
+export function Operations() {
+  const ops = useData<Ops>("/ops"),
+    cmd = useCommand(),
+    [pane, setPane] = useState("jobs");
+  async function act(path: string, msg: string) {
+    await cmd.run(async () => {
+      await api("/ops/" + path, "POST");
+      ops.refresh();
+    }, msg);
+  }
+  return (
+    <>
+      <Heading
+        title="系统运维"
+        desc="查看调度、存储与任务状态，维护本机数据库。"
+      >
+        <button onClick={ops.refresh}>
+          <RefreshCw size={14} />
+          刷新
+        </button>
+        <button
+          className="primary"
+          disabled={cmd.busy}
+          onClick={() => act("backup", "一致性备份已完成")}
+        >
+          <ArrowDownToLine size={15} />
+          立即备份
+        </button>
+      </Heading>
+      {cmd.feedback}
+      {ops.error ? (
+        <State error={ops.error} retry={ops.refresh} />
+      ) : !ops.data ? (
+        <State loading />
+      ) : (
+        <>
+          <Section title="运行状态">
+            <dl className="health">
+              {Object.entries(ops.data.health || {}).map(([k, v]) => (
+                <div key={k}>
+                  <dt>{labels[k] || k}</dt>
+                  <dd>{display(k, v)}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="hint">
+              队列内等待 {ops.data.queue?.pending || 0} 项，执行{" "}
+              {ops.data.queue?.running || 0} 项，失败{" "}
+              {ops.data.queue?.failed || 0} 项。
+            </p>
+          </Section>
+          <div className="action-row">
+            <div className="tabs" role="group" aria-label="运维记录">
+              {Object.entries({
+                jobs: "任务队列",
+                logs: "操作日志",
+                backups: "数据备份",
+              }).map(([k, t]) => (
+                <button
+                  key={k}
+                  className={pane === k ? "active" : ""}
+                  aria-pressed={pane === k}
+                  onClick={() => setPane(k)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <button
+              disabled={cmd.busy}
+              onClick={() => act("optimize", "数据库索引已优化")}
+            >
+              <Database size={14} />
+              优化索引
+            </button>
+          </div>
+          {pane === "jobs"
+            ? rows(ops.data.jobs, (r) =>
+                r.status === "failed" ? (
+                  <button
+                    disabled={cmd.busy}
+                    onClick={() => act("retry/" + r.id, "任务已加入重试队列")}
+                  >
+                    重试任务
+                  </button>
+                ) : null,
+              )
+            : rows(pane === "logs" ? ops.data.logs : ops.data.backups)}
+          <Retention refresh={ops.refresh} />
+        </>
+      )}
+    </>
+  );
+}
