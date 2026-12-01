@@ -14,7 +14,7 @@ import {
 import {
   api,
   cnChannels,
-  EventList,
+  publication,
   Heading,
   kinds,
   safeUrl,
@@ -24,7 +24,6 @@ import {
   State,
   useCommand,
   useData,
-  type EventRow,
   type Items,
   type Rule,
   type Source,
@@ -157,6 +156,59 @@ function RuleForm({
     </form>
   );
 }
+interface MatchedVersion {
+  id: number;
+  matched_revision: number;
+  matched_at: string;
+  title: string;
+  summary: string;
+  source_name: string;
+  published_at?: string;
+  published_precision?: string;
+  origin_url?: string;
+}
+function MatchList({ items }: { items: MatchedVersion[] }) {
+  return (
+    <div className="event-list">
+      {items.map((m) => (
+        <article key={m.id + "-" + m.matched_revision}>
+          <div>
+            <div className="meta">
+              <span className="channel">进展版本 {m.matched_revision}</span>
+              <span>匹配于 {stamp(m.matched_at, "full")}</span>
+            </div>
+            <a
+              className="list-title"
+              href={"#/event/" + m.id + "?tab=timeline"}
+            >
+              {m.title}
+            </a>
+            {m.summary && <p className="clamp2">{m.summary}</p>}
+            <div className="meta">
+              {safeUrl(m.origin_url) ? (
+                <a
+                  href={safeUrl(m.origin_url)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {m.source_name} ↗
+                </a>
+              ) : (
+                <span>{m.source_name}</span>
+              )}
+              {m.published_at && (
+                <time>
+                  发布于{" "}
+                  {publication(m.published_at, m.published_precision, true)}
+                </time>
+              )}
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+}
 export function Tracking() {
   const rules = useData<Items<Rule>>("/tracking"),
     sources = useData<Items<Source>>("/sources"),
@@ -164,7 +216,7 @@ export function Tracking() {
     [edit, setEdit] = useState<number | null>(null),
     [del, setDel] = useState<number | null>(null),
     [chosen, pick] = useState(0),
-    records = useData<Items<EventRow>>(
+    records = useData<Items<MatchedVersion>>(
       chosen ? "/tracking/" + chosen + "/events" : null,
     );
   const items = rules.data?.items || [];
@@ -280,7 +332,7 @@ export function Tracking() {
                   {records.error ? (
                     <State error={records.error} retry={records.refresh} />
                   ) : records.data?.items.length ? (
-                    <EventList items={records.data.items} />
+                    <MatchList items={records.data.items} />
                   ) : (
                     <State loading={!records.data} title="暂无匹配进展" />
                   )}
