@@ -1,0 +1,209 @@
+"""APScheduler 唤醒持久队列。事务保存任务与进度，工作协程只持有短租约。"""
+import asyncio
+from datetime import datetime, timedelta, timezone
+import json
+import logging
+import os
+
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+
+from . import briefings, db, maintenance, workspace as ws
+
+log = logging.getLogger(__name__)
+MAX_QUEUE=450
+
+
+def instant(value):
+    return datetime.fromisoformat(value).astimezone(timezone.utc)
+
+
+def plan(now=None):
+    from . import news
+    now=now or datetime.now(timezone.utc)
+    stamp=now.isoformat(timespec="seconds")
+    with db.read() as c:
+        health=dict(c.exec_driver_sql("SELECT key,value FROM health_records").tuples().all())
+    last=instant(health["last_tick"]) if health.get("last_tick") else None
+    if last and 0 <= (now-last).total_seconds() < 40:
+        return
+    # 单次重启最多补齐最近一周。保留停机过久的可见记录。
+    cursor=instant(health["digest_cursor"]) if health.get("digest_cursor") else now-timedelta(hours=24)
+    since=max(cursor,now-timedelta(days=7))
+    space=maintenance.space()
+    storage_ok=space["free_bytes"]>256*1024*1024 and space["db_bytes"]<space["disk_budget_gb"]*1024**3
+    sources=news.due_sources() if storage_ok else []
+    with db.write() as c:
+        ws.mark(c,"last_tick",stamp)
+        if last and ((now-last).total_seconds()>180 or now<last):
+            ws.mark(c,"last_wake",stamp)
+            ws.audit(c,"检测到运行间隔或时钟变化，恢复到期任务","warning")
+        if since>cursor:
+            ws.audit(c,"停机超过七天，仅自动补最近七天简报","warning")
+        ws.mark(c,"storage_state","正常" if storage_ok else "采集已暂停：存储空间达到阈值")
+        queued=c.exec_driver_sql("SELECT count(*) FROM jobs WHERE status IN ('running','pending')").scalar()
+        has_articles=c.exec_driver_sql("SELECT 1 FROM articles LIMIT 1").scalar() is not None
+        if not storage_ok:
+            ws.enqueue(c,"disk:"+now.date().isoformat(),"alarm",["disk","新闻数据库达到容量阈值，已暂停采集"])
+        if queued>=MAX_QUEUE:
+            ws.mark(c,"queue_state","积压")
+            return
+        ws.mark(c,"queue_state","正常")
+        for source_id in sources[:30]:
+            data=json.dumps([source_id])
+            if not c.exec_driver_sql("SELECT 1 FROM jobs WHERE kind='collect' AND status IN ('pending','running') AND payload=? LIMIT 1",(data,)).first():
+                ws.enqueue(c,f"source:{source_id}:{int(now.timestamp())//60}","collect",[source_id])
+        if has_articles:
+            for kind,slot in briefings.scheduled_slots(since,now):
+                ws.enqueue(c,f"digest:{kind}:{slot.date()}","digest",[kind,slot.isoformat()])
+            ws.mark(c,"digest_cursor",stamp)
+        candidates=db.rows(c,"""SELECT e.id,e.revision FROM events e LEFT JOIN event_receipts r ON r.event_id=e.id
+           WHERE r.event_id IS NULL OR r.revision < e.revision ORDER BY e.updated_at DESC LIMIT ?""",(min(80,max(0,MAX_QUEUE-queued-50)),))
+        for event in candidates:
+            eid,rev=event["id"],event["revision"]
+            ws.enqueue(c,f"event:{eid}:{rev}","event",[eid,rev])
+            c.exec_driver_sql("INSERT INTO event_receipts VALUES(?,?) ON CONFLICT(event_id) DO UPDATE SET revision=excluded.revision",(eid,rev))
+        for rule in db.rows(c,"SELECT * FROM tracking_rules WHERE enabled=1 AND (last_checked IS NULL OR julianday(last_checked)+interval_minutes/1440.<=julianday(?))",(stamp,)):
+            ws.match_rule(c,ws.parse_rule(rule))
+        local=now.astimezone(ws.SHANGHAI)
+        if has_articles and local.hour>=3:
+            ws.enqueue(c,f"backup:{local.date()}","backup",[])
+        for row in db.rows(c,"""SELECT id,name FROM sources WHERE enabled=1 AND coalesce(last_error,'')!=''
+            AND (last_success IS NULL OR julianday(last_success)<julianday(?,'-1 day'))
+            AND id IN (SELECT cast(json_extract(payload,'$[0]') AS INTEGER) FROM jobs WHERE kind='collect'
+            GROUP BY payload HAVING min(julianday(created_at))<julianday(?,'-1 day'))""",(stamp,stamp)):
+            ws.enqueue(c,f"source-alarm:{row['id']}:{local.date()}","alarm",[f"source-{row['id']}",f"新闻源 {row['name']} 已持续不可用，请检查来源管理。"])
+        if os.getenv("NEWSMASTER_HEARTBEAT_URL"):
+            ws.enqueue(c,f"heartbeat:{int(now.timestamp())//900}","heartbeat",[])
+
+
+def claim():
+    stamp=db.now()
+    eligible="((status='pending' AND due_at<=?) OR (status='running' AND lease_until<=?))"
+    with db.read() as c:
+        if not c.exec_driver_sql(f"SELECT 1 FROM jobs WHERE {eligible} LIMIT 1",(stamp,stamp)).first():
+            return None
+    with db.write() as c:
+        item=db.one(c,f"""SELECT * FROM jobs WHERE {eligible}
+          ORDER BY CASE kind WHEN 'alarm' THEN 0 WHEN 'track_notice' THEN 1 WHEN 'digest' THEN 2
+             WHEN 'collect' THEN 3 WHEN 'backup' THEN 4 ELSE 5 END,due_at,id LIMIT 1""",(stamp,stamp))
+        if not item:
+            return None
+        c.exec_driver_sql("UPDATE jobs SET status='running',attempts=attempts+1,lease_until=? WHERE id=?",(ws.later(600),item["id"]))
+        item["attempts"]+=1
+        return item
+
+
+async def run_job(item):
+    from . import intelligence,news
+    kind=item["kind"]
+    args=json.loads(item["payload"])
+    if kind=="collect":
+        result=await news.collect(args[0])
+        if result.get("status") in {"error","failed"}:
+            raise RuntimeError("新闻源本次采集失败，详见来源管理")
+    elif kind=="event":
+        await intelligence.process_event(args[0])
+    elif kind=="digest":
+        await asyncio.to_thread(briefings.generate,args[0],instant(args[1]))
+    elif kind=="digest_analysis":
+        digest=await asyncio.to_thread(briefings.detail,args[0])
+        await intelligence.process_digest(digest["id"],digest["kind"],digest["body"])
+    elif kind=="track_notice":
+        with db.read() as c:
+            active=c.exec_driver_sql("""SELECT 1 FROM tracking_rules r JOIN tracking_matches m ON m.rule_id=r.id
+                WHERE r.id=? AND m.event_id=? AND m.revision=? AND r.enabled=1 AND r.notify=1""",tuple(args)).scalar()
+        if active:
+            intelligence.notify_tracking(args[0],args[1])
+    elif kind=="alarm":
+        intelligence.notify_system(*args)
+    elif kind=="backup":
+        await asyncio.to_thread(maintenance.snapshot)
+        await asyncio.to_thread(maintenance.prune)
+    elif kind=="heartbeat":
+        from .news_net import download
+        address=os.getenv("NEWSMASTER_HEARTBEAT_URL","")
+        if address:
+            if not address.startswith("https://"):
+                raise ValueError("心跳服务必须使用 HTTPS")
+            result=await asyncio.wait_for(download(address),20)
+            if not 200<=result.status<300:
+                raise RuntimeError("外部心跳未获确认")
+    else:
+        raise ValueError("未知队列任务类型")
+
+
+async def execute(item):
+    try:
+        await asyncio.wait_for(run_job(item),timeout=300)
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        # 外部异常文本可能含 URL 凭据，仅记录异常类别。
+        reason=f"{item['kind']} · {type(exc).__name__}"
+        failure=item["attempts"]>=4
+        with db.write() as c:
+            c.exec_driver_sql("UPDATE jobs SET status=?,due_at=?,error=?,lease_until=NULL WHERE id=?",
+                             ("failed" if failure else "pending",ws.later(60*2**min(5,item["attempts"])),reason,item["id"]))
+            ws.audit(c,reason,"error" if failure else "warning")
+            if failure and item["kind"]!="alarm":
+                ws.enqueue(c,f"failed:{item['id']}","alarm",[f"job-{item['id']}",f"后台任务 {item['id']} 重试后失败，请查看系统运维"])
+    else:
+        with db.write() as c:
+            c.exec_driver_sql("UPDATE jobs SET status='done',finished_at=?,lease_until=NULL,error='' WHERE id=?",(db.now(),item["id"]))
+
+
+class Runner:
+    def __init__(self):
+        self.scheduler=AsyncIOScheduler(timezone="Asia/Shanghai")
+        self.active=set()
+        self.closed=False
+        self.plan_task=None
+        self.flush_task=None
+
+    def start(self):
+        self.scheduler.add_job(self.tick,"interval",seconds=8,coalesce=True,max_instances=1,
+                               next_run_time=datetime.now(timezone.utc),misfire_grace_time=300)
+        self.scheduler.start()
+
+    async def background(self,work,label):
+        try:
+            await work
+        except Exception as exc:
+            log.error("%s failed (%s)",label,type(exc).__name__)
+            try:
+                await asyncio.to_thread(ws.record,label+" · "+type(exc).__name__,"error")
+            except Exception:
+                log.error("Database unavailable during health recording")
+
+    async def drain(self):
+        for _ in range(30):
+            if self.closed:
+                return
+            item=await asyncio.to_thread(claim)
+            if not item:
+                return
+            await execute(item)
+
+    async def tick(self):
+        from . import intelligence
+        if self.closed:
+            return
+        if self.plan_task is None or self.plan_task.done():
+            self.plan_task=asyncio.create_task(self.background(asyncio.to_thread(plan),"任务规划"))
+        if self.flush_task is None or self.flush_task.done():
+            self.flush_task=asyncio.create_task(self.background(intelligence.flush_notifications(),"通知投递"))
+        workers=(await asyncio.to_thread(ws.settings))["network_workers"]
+        self.active={t for t in self.active if not t.done()}
+        for _ in range(workers-len(self.active)):
+            self.active.add(asyncio.create_task(self.background(self.drain(),"任务执行")))
+
+    async def close(self):
+        self.closed=True
+        self.scheduler.shutdown(wait=False)
+        tasks=list(self.active)+[t for t in (self.plan_task,self.flush_task) if t]
+        if tasks:
+            _,pending=await asyncio.wait(tasks,timeout=6)
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*tasks,return_exceptions=True)
+

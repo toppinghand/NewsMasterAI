@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+data/
+logs/
+backups/
+.env
+.env.*
+!.env.example
+node_modules/
+frontend/dist/
+*.tsbuildinfo
+.coverage
+.playwright/
+tmp/
+
