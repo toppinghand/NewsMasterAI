@@ -464,7 +464,12 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
   const item = useData<
       EventRow & {
         articles: Article[];
-        related?: { id: number; title: string; channel: string; updated_at: string }[];
+        related?: {
+          id: number;
+          title: string;
+          channel: string;
+          updated_at: string;
+        }[];
         timeline: { at: string; title: string; article_id: number }[];
       }
     >("/events/" + id),
@@ -679,7 +684,9 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
                 <div className="mini-list">
                   {e.related?.map((r) => (
                     <a key={r.id} href={"#/event/" + r.id}>
-                      <small>{r.channel} · {stamp(r.updated_at)}</small>
+                      <small>
+                        {r.channel} · {stamp(r.updated_at)}
+                      </small>
                       {r.title}
                     </a>
                   ))}
@@ -918,7 +925,10 @@ export function Digests({ selected }: { selected: number }) {
                     text={
                       (edition === "brief"
                         ? detail.data.brief
-                        : detail.data.body) || "本时段暂无可收录事件。"
+                        : detail.data.body
+                      )
+                        ?.replace(/^# [^\n]*\n/, "")
+                        .trimStart() || "本时段暂无可收录事件。"
                     }
                   />
                   <Section title="综合分析">

@@ -2,6 +2,9 @@ $ErrorActionPreference = 'Stop'
 $ProjectDir = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $PythonExe = Join-Path $ProjectDir '.venv\Scripts\python.exe'
 $LogDir = Join-Path $ProjectDir 'logs'
+if ($env:NEWSMASTER_DATA_DIR) {
+    $LogDir = Join-Path (Split-Path -Parent ([IO.Path]::GetFullPath($env:NEWSMASTER_DATA_DIR))) 'logs'
+}
 New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 
 function Write-Operation([string]$Message) {
@@ -15,7 +18,11 @@ function Write-Operation([string]$Message) {
 
 function Invoke-Checked([string]$Executable, [string[]]$Arguments) {
     & $Executable @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "Command failed (exit $LASTEXITCODE). See logs and the error above." }
+    if ($LASTEXITCODE -ne 0) {
+        $failure = $LASTEXITCODE
+        Write-Operation ("Command failed: {0} (exit {1})" -f (Split-Path -Leaf $Executable),$failure)
+        throw "Command failed (exit $failure). See logs and the error above."
+    }
 }
 
 function Invoke-Control([string[]]$Arguments) {

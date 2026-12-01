@@ -1,4 +1,5 @@
 """本机数据库入口。每次写事务先获取 SQLite 保留锁，阻止并发超订。"""
+
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -19,8 +20,12 @@ def configure(path=None):
     if path is not None:
         DATA_DIR = Path(path).resolve()
     DATA_DIR.mkdir(parents=True, exist_ok=True)
-    engine = create_engine(URL.create("sqlite", database=str(DATA_DIR / "news.db")),
-                           connect_args={"timeout": 12}, pool_size=5, max_overflow=3)
+    engine = create_engine(
+        URL.create("sqlite", database=str(DATA_DIR / "news.db")),
+        connect_args={"timeout": 12},
+        pool_size=5,
+        max_overflow=3,
+    )
 
     @event.listens_for(engine, "connect")
     def configure_connection(connection, _):
@@ -63,4 +68,3 @@ def rows(conn, sql, args=()):
 def one(conn, sql, args=()):
     row = conn.exec_driver_sql(sql, args).mappings().first()
     return dict(row) if row is not None else None
-

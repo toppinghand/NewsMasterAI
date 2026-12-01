@@ -1,0 +1,214 @@
+[
+  {
+    "timestamp": "2026-12-01T15:50:37.259295+00:00",
+    "elapsed": 0.11,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 6.812,
+    "rss_mib": 174.9,
+    "threads": 14,
+    "handles": 597,
+    "db_bytes": 14171616,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1068,
+      "pending": 1
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:51:07.150731+00:00",
+    "elapsed": 30.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 6.984,
+    "rss_mib": 174.9,
+    "threads": 14,
+    "handles": 597,
+    "db_bytes": 14171616,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1074,
+      "pending": 1
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:51:37.150385+00:00",
+    "elapsed": 60.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 7.047,
+    "rss_mib": 174.9,
+    "threads": 12,
+    "handles": 595,
+    "db_bytes": 14171616,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1074,
+      "pending": 1
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:52:07.150525+00:00",
+    "elapsed": 90.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 7.172,
+    "rss_mib": 174.4,
+    "threads": 19,
+    "handles": 594,
+    "db_bytes": 14171616,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1075
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:52:37.150945+00:00",
+    "elapsed": 120.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 7.266,
+    "rss_mib": 174.6,
+    "threads": 20,
+    "handles": 598,
+    "db_bytes": 14171616,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1075
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:53:07.150489+00:00",
+    "elapsed": 150.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 7.438,
+    "rss_mib": 176.8,
+    "threads": 20,
+    "handles": 598,
+    "db_bytes": 14171616,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1075
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:53:37.150590+00:00",
+    "elapsed": 180.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 7.578,
+    "rss_mib": 176.7,
+    "threads": 17,
+    "handles": 598,
+    "db_bytes": 14171616,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1075
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:54:07.150636+00:00",
+    "elapsed": 210.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 7.672,
+    "rss_mib": 175.4,
+    "threads": 17,
+    "handles": 598,
+    "db_bytes": 14171616,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1075
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:54:37.150622+00:00",
+    "elapsed": 240.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 7.797,
+    "rss_mib": 174.2,
+    "threads": 16,
+    "handles": 598,
+    "db_bytes": 17292408,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1075
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:55:07.150609+00:00",
+    "elapsed": 270.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 8.0,
+    "rss_mib": 175.6,
+    "threads": 12,
+    "handles": 598,
+    "db_bytes": 17292408,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1078
+    }
+  },
+  {
+    "timestamp": "2026-12-01T15:55:37.150696+00:00",
+    "elapsed": 300.0,
+    "supervisor_pid": 100948,
+    "worker_pid": 104332,
+    "cpu_seconds": 8.234,
+    "rss_mib": 175.9,
+    "threads": 12,
+    "handles": 598,
+    "db_bytes": 17292408,
+    "network": {
+      "news_requests": 14,
+      "in_flight": 0,
+      "peak_in_flight": 3
+    },
+    "queue": {
+      "done": 1078
+    }
+  }
+]
