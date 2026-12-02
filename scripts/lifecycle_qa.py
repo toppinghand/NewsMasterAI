@@ -1,5 +1,6 @@
 """Windows 启停、故障恢复与独立进程资源采样，在独立数据目录执行。"""
 
+import argparse
 from contextlib import closing
 from datetime import datetime, timezone
 import json
@@ -18,7 +19,7 @@ import psutil
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run():
+def run(output):
     with TemporaryDirectory(prefix="newsmaster-lifecycle-") as temp:
         data = Path(temp) / "data"
         with socket.socket() as sock:
@@ -115,6 +116,8 @@ def run():
                         "threads_end": sum(p.num_threads() for p in processes),
                         "db_change_bytes": after["health"]["db_bytes"]
                         - ops["health"]["db_bytes"],
+                        "db_bytes_start": ops["health"]["db_bytes"],
+                        "db_bytes_end": after["health"]["db_bytes"],
                         "log_bytes": sum(
                             p.stat().st_size
                             for p in (data.parent / "logs").glob("*.log")
@@ -176,7 +179,8 @@ def run():
                         "停机恢复配置、重启及外发禁用",
                     ],
                 }
-                (ROOT / "docs" / "performance.json").write_text(
+                output.parent.mkdir(parents=True, exist_ok=True)
+                output.write_text(
                     json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8"
                 )
                 print(json.dumps(result, ensure_ascii=False))
@@ -185,4 +189,8 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--output", type=Path, default=ROOT / "docs" / "performance.json"
+    )
+    run(parser.parse_args().output)

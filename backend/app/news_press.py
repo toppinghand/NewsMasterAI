@@ -3,6 +3,64 @@
 import json
 import re
 from html.parser import HTMLParser
+from urllib.parse import quote
+
+
+class DeepSeekChanges(HTMLParser):
+    """Read dated headings and their first paragraph within the publisher's change log."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.article = False
+        self.date = None
+        self.anchor = ""
+        self.field = ""
+        self.text = []
+        self.rows = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "article":
+            self.article = True
+        if not self.article:
+            return
+        anchor = dict(attrs).get("id", "")
+        if tag == "h2":
+            match = re.fullmatch(r"(?:时间|date)-(\d{4}-\d{2}-\d{2})", anchor)
+            self.date = match[1] if match else None
+            self.anchor = ""
+        if tag == "h3":
+            self.anchor = anchor
+            self.field, self.text = "h3", []
+        elif tag == "p" and self.anchor and self.rows and not self.rows[-1][2]:
+            self.field, self.text = "p", []
+
+    def handle_data(self, data):
+        if self.field:
+            self.text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "article":
+            self.article = False
+        if tag != self.field:
+            return
+        value = " ".join("".join(self.text).replace("\u200b", "").split())
+        if self.date and self.anchor and value:
+            if tag == "h3":
+                title = value if "deepseek" in value.casefold() else "DeepSeek · " + value
+                self.rows.append(
+                    [
+                        title,
+                        "#" + quote(self.anchor, safe=""),
+                        "",
+                        self.date + "T00:00:00+08:00",
+                        None,
+                        "DeepSeek",
+                        "",
+                    ]
+                )
+            elif self.rows:
+                self.rows[-1][2] = value
+        self.field, self.text = "", []
 
 
 class NewsScripts(HTMLParser):

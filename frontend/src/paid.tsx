@@ -35,6 +35,7 @@ interface Usage {
   tool_cost_usd: number;
   created_at: string;
   request_id?: string;
+  retry_at?: string;
   event_id?: number;
   digest_id?: number;
   error?: string;
@@ -68,15 +69,18 @@ const states: Record<string, string> = {
   rejected: "请求被拒",
   success: "成功",
   invalid: "输出无效",
-  sent: "已送达",
+  sent: "Bark 已接收",
   retry: "等待重试",
+  retryable: "等待重试",
+  incompatible: "该模型拒绝请求",
   failed: "失败",
   queued: "排队中",
   sending: "发送中",
   expired: "已过期",
 };
 function BudgetForm({ cfg, refresh }: { cfg: BudgetCfg; refresh: () => void }) {
-  const cmd = useCommand();
+  const cmd = useCommand(),
+    [rechecked, setRechecked] = useState(false);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const entries = new FormData(e.currentTarget),
@@ -85,10 +89,12 @@ function BudgetForm({ cfg, refresh }: { cfg: BudgetCfg; refresh: () => void }) {
       if (!entries.has(k)) continue;
       const v = String(entries.get(k)),
         value = k.startsWith("cycle") ? v : v === "" ? null : Number(v);
-      if (value !== cfg[k]) patch[k] = value;
+      if (value !== cfg[k] || (k === "manual_remaining_usd" && rechecked))
+        patch[k] = value;
     }
     await cmd.run(async () => {
       if (Object.keys(patch).length) await api("/budget", "PUT", patch);
+      setRechecked(false);
       refresh();
     }, "周期预算已保存");
   }
@@ -128,7 +134,7 @@ function BudgetForm({ cfg, refresh }: { cfg: BudgetCfg; refresh: () => void }) {
               {t}
               <input
                 name={k}
-                required={k !== "manual_remaining_usd"}
+                required={k !== "manual_remaining_usd" || rechecked}
                 type="number"
                 min={k === "buffer_usd" ? 5 : 0}
                 step="0.000001"
@@ -136,6 +142,16 @@ function BudgetForm({ cfg, refresh }: { cfg: BudgetCfg; refresh: () => void }) {
               />
             </label>
           ))}
+        </div>
+        <div className="checks">
+          <label>
+            <input
+              type="checkbox"
+              checked={rechecked}
+              onChange={(e) => setRechecked(e.target.checked)}
+            />
+            已重新核对账户余额，以本次余额为准
+          </label>
         </div>
         <button className="primary" disabled={cmd.busy}>
           保存预算
@@ -264,6 +280,9 @@ export function BudgetPage() {
         · 周期额度 {money(d.settings.limit_usd)} · 预计周期消耗{" "}
         {money(d.projected_usd)} · 安全缓冲 {money(d.settings.buffer_usd)}
       </p>
+      <p className="hint">
+        此处按本机账本控制请求。共享账户的其他应用也可能产生费用，请按平台账单更新余额。
+      </p>
       <BudgetForm cfg={d.settings} refresh={b.refresh} />
       <Section title="各模型成本">
         {d.by_model.length ? (
@@ -321,6 +340,11 @@ export function BudgetPage() {
                   ))}
                 </dl>
                 {r.error && <p>{r.error}</p>}
+                {r.status === "retryable" && r.retry_at && (
+                  <p className="hint">
+                    允许重试时间 {stamp(r.retry_at, "full")}（北京时间）
+                  </p>
+                )}
                 {r.event_id && <a href={"#/event/" + r.event_id}>对应事件</a>}
                 {r.digest_id && (
                   <a href={"#/digests/" + r.digest_id}>对应简报</a>
@@ -652,6 +676,7 @@ interface NoticeData {
     error?: string;
     created_at: string;
     sent_at?: string;
+    next_at?: string;
     url?: string;
   }[];
 }
@@ -764,7 +789,10 @@ export function Notifications() {
     d = n.data;
   return (
     <>
-      <Heading title="通知中心" desc="查看 Bark 投递结果、失败原因与静默时段。">
+      <Heading
+        title="通知中心"
+        desc="Bark 接收请求后，手机是否收到通知需在设备上确认。"
+      >
         {d && (
           <button
             disabled={cmd.busy || !d.key_configured || !d.settings.enabled}
@@ -832,7 +860,11 @@ export function Notifications() {
                     <h3>{r.title}</h3>
                     <p>{r.body}</p>
                     <small>
-                      尝试 {r.attempts} 次 · 发送 {stamp(r.sent_at)}
+                      尝试 {r.attempts} 次
+                      {r.sent_at && " · Bark 接收 " + stamp(r.sent_at)}
+                      {r.status === "retry" &&
+                        r.next_at &&
+                        " · 下次重试 " + stamp(r.next_at, "full")}
                     </small>
                     {r.error && <p className="warn">{r.error}</p>}
                     {safeUrl(r.url) && (

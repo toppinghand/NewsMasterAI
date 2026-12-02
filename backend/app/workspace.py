@@ -48,6 +48,10 @@ def init():
             raise RuntimeError("数据库版本较新，请使用与其兼容的程序")
         for statement in DDL:
             conn.exec_driver_sql(statement)
+        if "claim_token" not in {
+            r[1] for r in conn.exec_driver_sql("PRAGMA table_info(jobs)")
+        }:
+            conn.exec_driver_sql("ALTER TABLE jobs ADD COLUMN claim_token TEXT")
         if "notice_state" not in {
             r[1] for r in conn.exec_driver_sql("PRAGMA table_info(tracking_matches)")
         }:

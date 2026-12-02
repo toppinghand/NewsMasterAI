@@ -137,11 +137,16 @@ async def collect(source_id: int, force=False):
         if not source["enabled"]:
             return {**stats, "status": "paused"}
         if source["lease_until"] and source["lease_until"] > stamp:
-            return {**stats, "status": "busy"}
+            return {**stats, "status": "busy", "retry_at": source["lease_until"]}
         if source["next_fetch"] > stamp and (
             not force or "HTTP 429" in source["last_error"] or "限流" in source["last_error"]
         ):
-            return {**stats, "status": "backoff"}
+            return {
+                **stats,
+                "status": "backoff",
+                "retry_at": source["next_fetch"],
+                "error": source["last_error"],
+            }
         conn.exec_driver_sql(
             "UPDATE sources SET lease_until=?,lease_key=?,last_attempt=? WHERE id=?",
             (_after(100), key, stamp, source_id),
@@ -190,15 +195,16 @@ async def collect(source_id: int, force=False):
         delay = max(
             min(21600, max(60, source["interval_minutes"] * 30) * 2 ** min(failures, 8)), min(retry, 2592000)
         )
+        retry_at = _after(delay)
         with db.write() as conn:
             conn.exec_driver_sql(
                 """UPDATE sources SET failures=?,last_error=?,next_fetch=?,lease_until=NULL,lease_key=NULL
               WHERE id=? AND lease_key=?""",
-                (failures, reason, _after(delay), source_id, key),
+                (failures, reason, retry_at, source_id, key),
             )
             conn.exec_driver_sql(
                 """UPDATE sources SET next_fetch=min(next_fetch,?) WHERE name=? AND enabled=1
               AND failures=0 AND (last_success IS NULL OR julianday(last_success)<julianday('now')-interval_minutes/1440.0)""",
                 (db.now(), source["fallback"]),
             )
-        return {**stats, "status": "failed", "error": reason}
+        return {**stats, "status": "failed", "error": reason, "retry_at": retry_at}

@@ -52,6 +52,7 @@ function Shell() {
     [search, setSearch] = useState(false),
     [query, setQuery] = useState(""),
     menu = useRef<HTMLDivElement>(null),
+    sections = useRef<HTMLDetailsElement>(null),
     trigger = useRef<HTMLButtonElement>(null),
     searchButton = useRef<HTMLButtonElement>(null),
     searchField = useRef<HTMLInputElement>(null);
@@ -67,6 +68,7 @@ function Shell() {
   useEffect(() => {
     setAdmin(false);
     setSearch(false);
+    if (sections.current) sections.current.open = false;
     const title =
       [...primary, ...administration].find(([v]) => v === active)?.[1] ||
       "新闻详情";
@@ -79,6 +81,10 @@ function Shell() {
   useEffect(() => {
     function esc(e: KeyboardEvent) {
       if (e.key === "Escape") {
+        if (sections.current?.open) {
+          sections.current.open = false;
+          sections.current.querySelector("summary")?.focus();
+        }
         if (admin) {
           setAdmin(false);
           trigger.current?.focus();
@@ -102,6 +108,8 @@ function Shell() {
       }
     }
     function outer(e: PointerEvent) {
+      if (sections.current && !sections.current.contains(e.target as Node))
+        sections.current.open = false;
       if (menu.current && !menu.current.contains(e.target as Node))
         setAdmin(false);
     }
@@ -130,8 +138,10 @@ function Shell() {
     );
   else if (/^\/digests(?:\/\d+)?$/.test(path))
     page = <Digests selected={Number(path.split("/")[2]) || 0} />;
-  else if (path === "/tracking") page = <Tracking />;
-  else if (path === "/sources") page = <Sources />;
+  else if (path === "/tracking") {
+    const keyword = (params.get("keyword") || "").trim().slice(0, 80);
+    page = <Tracking key={keyword} keyword={keyword} />;
+  } else if (path === "/sources") page = <Sources />;
   else if (path === "/budget") page = <BudgetPage />;
   else if (path === "/notifications") page = <Notifications />;
   else if (path === "/ops") page = <Operations />;
@@ -246,7 +256,41 @@ function Shell() {
         )}
         <div className="navbar">
           <div className="shell nav-inner">
-            <nav aria-label="新闻栏目">
+            <div className="mobile-nav">
+              <details className="mobile-sections" ref={sections}>
+                <summary>
+                  新闻栏目 <ChevronDown size={13} />
+                </summary>
+                <div className="menu">
+                  {primary.map(([v, t]) => (
+                    <a
+                      key={v}
+                      href={"#" + v}
+                      aria-current={active === v ? "page" : undefined}
+                      onClick={() => {
+                        if (sections.current) sections.current.open = false;
+                      }}
+                    >
+                      {t}
+                      {active === v && <Check size={14} />}
+                    </a>
+                  ))}
+                </div>
+              </details>
+              <a
+                href="#/ai"
+                aria-current={active === "/ai" ? "page" : undefined}
+              >
+                AI 情报
+              </a>
+              <a
+                href="#/digests"
+                aria-current={active === "/digests" ? "page" : undefined}
+              >
+                每日简报
+              </a>
+            </div>
+            <nav className="wide-nav" aria-label="新闻栏目">
               {primary.map(([v, t]) => (
                 <a
                   className={active === v ? "current" : ""}

@@ -264,12 +264,16 @@ async def analyze(key, revision, event_id, digest_id, records, score, conflict=F
         stats,
         bool(digest_id),
     )
-    mode = (
-        "综合这些报道，分别归纳趋势、关键进展和后续观察。"
-        if digest_id
-        else "翻译、分类、提取事实；事件复杂时比较各来源异同，说明背景、影响、未核实问题。"
-    )
-    last_gate = "budget" if not levels else "unconfigured"
+    if not levels:
+        if not snap["available"]:
+            return {"status": "budget"}
+        return {"status": "daily_budget" if not snap["daily"] else "model_health"}
+    modes = {
+        1: "翻译标题并简明摘要、分类和评估重要性。用有引文的说法提取核心事实。",
+        2: "按来源对比各方的一致之处与分歧，解释有材料支持的背景。将可能影响标为推断，将未核实问题单列。",
+        3: "梳理关键事实、各方时间线、矛盾证据与影响，分析有出处的趋势。用 inference 标记研判，用 question 标记待核问题。",
+    }
+    last_gate = "unconfigured"
     for level in levels:
         tier = next(t for t in cfg["tiers"] if t["tier"] == level)
         if not tier["model"] or tier["model"] not in cfg["verified_models"]:
@@ -277,6 +281,7 @@ async def analyze(key, revision, event_id, digest_id, records, score, conflict=F
         cap = tier["max_output_tokens"]
         if snap["daily"] < ledger.micros(0.8) and stats.get(level, {}).get("avg_output"):
             cap = min(cap, max(256, int(stats[level]["avg_output"] * 1.25)))
+        mode = modes[level] + ("综合这期简报的关键进展和后续观察。" if digest_id else "")
         payload, sent_sources, estimated = make_request(tier, records, mode, cap)
         try:
             with db.write() as conn:
@@ -290,9 +295,12 @@ async def analyze(key, revision, event_id, digest_id, records, score, conflict=F
             if last_gate in ("already_processed", "disabled"):
                 break
             continue
-        return await execute(
+        completed = await execute(
             ident, key, revision, event_id, digest_id, tier, payload, sent_sources, cfg["base_url"]
         )
+        if completed["status"] != "incompatible":
+            return completed
+        last_gate = "incompatible"
     return {"status": last_gate}
 
 
@@ -314,6 +322,8 @@ async def execute(
             retry_delay = retry_wait(res.headers.get("retry-after", ""))
         elif res.status_code in (400, 401, 403, 404, 413, 422):
             state, actual, error = "rejected", 0, f"服务端拒绝请求 HTTP {res.status_code}"
+            if publish and res.status_code in (400, 404, 422):
+                state = "incompatible"
         elif res.status_code == 200:
             data = res.json()
             request_id = request_id or str(data.get("id", ""))[:200]

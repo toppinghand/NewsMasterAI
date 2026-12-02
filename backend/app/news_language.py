@@ -7,6 +7,8 @@ from collections import Counter
 from datetime import datetime, timezone
 from functools import lru_cache
 
+from .news_disasters import incident
+
 UTC = timezone.utc
 GROUPS = {
     "OpenAI": ["openai", "open ai", "开放人工智能"],
@@ -79,21 +81,53 @@ STOP = set(
 TOPICS = {
     "价格与额度": [
         "pricing",
+        "price",
+        "prices",
+        "cost",
+        "costs",
         "subscription",
+        "subscriptions",
         "quota",
         "rate limit",
+        "rate limits",
         "usage limit",
+        "usage limits",
         "额度",
         "价格",
         "订阅",
         "配额",
     ],
-    "开发工具": ["claude code", "codex", "computer use", "multi-agent", "多智能体", "编程", "开发工具"],
+    "开发工具": [
+        "claude code",
+        "codex",
+        "qwen code",
+        "kimi code",
+        "zcode",
+        "computer use",
+        "multi-agent",
+        "multi agent",
+        "多智能体",
+        "编程",
+        "开发工具",
+    ],
     "研究评测": ["benchmark", "evaluation", "评测", "基准", "reasoning"],
     "算力芯片": ["chip", "gpu", "compute", "芯片", "算力"],
     "多模态": ["video generation", "image generation", "multimodal", "视频生成", "图像生成", "多模态"],
     "行业合作": ["funding", "investment", "partnership", "融资", "合作", "投资"],
-    "模型发布": ["model", "模型", "launch", "发布", "gpt-", "claude", "gemini", "deepseek"],
+    "模型发布": [
+        "model",
+        "models",
+        "模型",
+        "launch",
+        "launches",
+        "release",
+        "releases",
+        "unveils",
+        "introduces",
+        "发布",
+        "推出",
+        "上线",
+    ],
 }
 RUMOR = re.compile(
     r"\brumou?r(?:ed|s)?\b|\bunconfirmed\b|\bspeculat(?:es|ion)\b|\ballegedly\b|网传|据传|传闻|曝料|爆料|未经证实",
@@ -126,6 +160,7 @@ def feature(title, summary=""):
     ents = sorted(k for k, aliases in GROUPS.items() if any(has(context, a) for a in aliases))
     product = sorted(set(re.sub(r"[-_\s]", "", m.group(0)).lower() for m in PRODUCT.finditer(t)))
     actions = sorted(k for k, aliases in ACTIONS.items() if any(has(t, a) for a in aliases))
+    rate_move = re.search(r"(\d+(?:\.\d+)?)\s*(?:bps?\b|basis points?\b|个?基点)", t)
     numbers = sorted(set(re.findall(r"(?<![a-z0-9])\d+(?:\.\d+)?(?:%|％)?", t)))
     tokens = sorted(words(title))
     counter = Counter()
@@ -134,14 +169,19 @@ def feature(title, summary=""):
         for i in range(64):
             counter[i] += 1 if h & (1 << i) else -1
     bits = sum(1 << i for i in range(64) if counter[i] > 0)
-    return {
+    result = {
         "entities": ents,
         "products": product,
         "actions": actions,
+        "rate_move_bps": rate_move[1] if rate_move else None,
         "numbers": numbers,
         "tokens": tokens,
         "simhash": f"{bits:016x}",
     }
+    disruption = incident(title)
+    if disruption:
+        result["disruption"] = disruption
+    return result
 
 
 def fingerprint(text):
@@ -149,18 +189,25 @@ def fingerprint(text):
     return hashlib.sha256(cleaned.encode()).hexdigest()
 
 
+def conflicting_details(new, old):
+    p1, p2 = set(new["products"]), set(old["products"])
+    a1, a2 = set(new["actions"]), set(old["actions"])
+    n1, n2 = set(new["numbers"]), set(old["numbers"])
+    return bool(
+        (p1 and p2 and not (p1 <= p2 or p2 <= p1))
+        or (a1 and a2 and a1.isdisjoint(a2))
+        or (n1 and n2 and n1.isdisjoint(n2))
+    )
+
+
 def similarity(new, old):
     a, b = set(new["tokens"]), set(old["tokens"])
-    if not a or not b:
+    if not a or not b or conflicting_details(new, old):
         return 0
     ent = set(new["entities"]) & set(old["entities"])
     p1, p2 = set(new["products"]), set(old["products"])
     a1, a2 = set(new["actions"]), set(old["actions"])
     n1, n2 = set(new["numbers"]), set(old["numbers"])
-    if (p1 and p2 and not (p1 <= p2 or p2 <= p1)) or (a1 and a2 and a1.isdisjoint(a2)):
-        return 0
-    if n1 and n2 and n1.isdisjoint(n2):
-        return 0
     overlap = len(a & b)
     jac = overlap / len(a | b)
     distance = (int(new["simhash"], 16) ^ int(old["simhash"], 16)).bit_count()
@@ -170,6 +217,13 @@ def similarity(new, old):
     common_products = p1 & p2
     if ent and common_products and a1 & a2 and any(re.search(r"\d", p) for p in common_products):
         return 0.94
+    if (
+        ent & {"美联储", "欧洲央行"}
+        and a1 & a2 & {"降息", "加息"}
+        and new.get("rate_move_bps")
+        and new["rate_move_bps"] == old.get("rate_move_bps")
+    ):
+        return 0.93
     if len(ent & {"习近平", "金正恩", "特朗普", "鲍威尔", "奥尔特曼", "黄仁勋"}) >= 2 and a1 & a2:
         return 0.92
     if len(ent) >= 2 and a1 & a2 and n1 & n2 and overlap >= 1:
@@ -182,25 +236,32 @@ def similarity(new, old):
 def classify(title, summary, channel):
     t = norm(title + " " + summary[:160])
     if channel in ("全球要闻", "全球科技", "开源项目", "中国动态"):
-        if any(
-            has(t, a)
-            for a in (
-                "人工智能",
-                "大模型",
-                "openai",
-                "anthropic",
-                "deepseek",
-                "chatgpt",
-                "gpt",
-                "claude",
-                "deepmind",
-                "qwen",
-                "通义千问",
-                "智谱",
-                "kimi",
-                "xai",
-                "meta ai",
-                "artificial intelligence",
+        # Product names such as Gemini (an exchange) or llama are ambiguous on general feeds.
+        named_model = re.search(r"(?<![a-z0-9])(?:gemini|llama|grok|glm)[ -]?\d", t)
+        ai_context = any(has(t, a) for a in ("model", "models", "llm", "模型", "coding agent", "编程助手"))
+        if (
+            named_model
+            or (ai_context and any(has(t, a) for a in ("gemini", "llama", "grok", "glm", "codex")))
+            or any(
+                has(t, a)
+                for a in (
+                    "人工智能",
+                    "大模型",
+                    "openai",
+                    "anthropic",
+                    "deepseek",
+                    "chatgpt",
+                    "gpt",
+                    "claude",
+                    "deepmind",
+                    "qwen",
+                    "通义千问",
+                    "智谱",
+                    "kimi",
+                    "xai",
+                    "meta ai",
+                    "artificial intelligence",
+                )
             )
         ):
             channel = "AI人工智能"
@@ -210,8 +271,14 @@ def classify(title, summary, channel):
             has(t, a) for a in ("video game", "nintendo", "playstation", "steam游戏", "任天堂", "电子游戏")
         ):
             channel = "游戏娱乐"
-    topic = next((topic for topic, aliases in TOPICS.items() if any(has(t, a) for a in aliases)), "公司动态")
-    return channel, (topic if channel == "AI人工智能" else "")
+    if channel != "AI人工智能":
+        return channel, ""
+    # Headlines express the main change. Summaries often mention other products or plans.
+    for text in (norm(title), t):
+        for topic, aliases in TOPICS.items():
+            if any(has(text, a) for a in aliases):
+                return channel, topic
+    return channel, "公司动态"
 
 
 def score_for(f, channel, kind, when, origins, revision, title, weight=1):
@@ -234,7 +301,9 @@ def score_for(f, channel, kind, when, origins, revision, title, weight=1):
         or re.search(r"state of emergency|summit|evacuat|进入紧急状态|撤离|峰会|制裁", headline)
     )
     plan_change = bool(
-        re.search(r"pricing|subscription|usage limits?|quota|rate limits?|订阅|价格|配额|额度", headline)
+        re.search(
+            r"pricing|\bprices?\b|subscription|usage limits?|quota|rate limits?|订阅|价格|配额|额度", headline
+        )
         and re.search(
             r"cut[s]?|rais(?:e|es)|adjust[s]?|chang(?:e|es)|doubl(?:e|es)|lower[s]?|increas(?:e|es)|reduc(?:e|es)|new pricing|调整|涨价|降价|上调|下调|翻倍|提价",
             headline,

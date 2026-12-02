@@ -114,8 +114,10 @@ def put_budget(changes: dict):
         ):
             cfg["manual_remaining_usd"] = None
         cfg["manual_spent_baseline"] = old["manual_spent_baseline"]
+        cfg["manual_external_baseline"] = old.get("manual_external_baseline", 0)
         if "manual_remaining_usd" in changes:
             cfg["manual_spent_baseline"] = ledger.snapshot(conn, cfg)["spent"]
+            cfg["manual_external_baseline"] = ledger.micros(cfg["external_spent_usd"])
         ledger.save(conn, "budget", cfg, changes.keys())
     return get_budget()
 
@@ -195,7 +197,7 @@ def queue_recent_analyses(conn):
         WHERE EXISTS(SELECT 1 FROM articles a WHERE a.event_id=e.id AND julianday(coalesce(a.updated_at,a.published_at))
                      BETWEEN julianday('now','-36 hours') AND julianday('now'))
         AND NOT EXISTS(SELECT 1 FROM api_usage u WHERE u.work_key='event:'||e.id||':'||e.revision
-                       AND u.status<>'retryable')
+                       AND u.status NOT IN ('retryable','incompatible'))
         AND NOT EXISTS(SELECT 1 FROM ai_analyses z WHERE z.event_id=e.id AND z.revision=e.revision)
         ORDER BY e.score DESC,e.updated_at DESC,e.id DESC LIMIT ?""",
         (limit,),

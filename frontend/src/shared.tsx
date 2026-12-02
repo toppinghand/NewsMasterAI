@@ -56,6 +56,7 @@ export interface Article {
   collected_at?: string;
   updated_at?: string;
   agency?: string;
+  observed_via?: string[];
 }
 export interface Source {
   id: number;
@@ -77,7 +78,13 @@ export interface Digest {
   created_at: string;
   body: string;
   brief: string;
-  items?: unknown[];
+  items?: {
+    id: number;
+    title: string;
+    url: string;
+    source_name: string;
+    channel?: string;
+  }[];
 }
 export interface Rule {
   id: number;
@@ -426,29 +433,43 @@ export function Meta({ e }: { e: EventRow }) {
     </div>
   );
 }
+export function storyExcerpt(event: EventRow) {
+  if (event.summary_zh || !event.summary) return event.summary_zh || "";
+  if (
+    !/^https:\/\/github\.com\/[^/]+\/[^/]+\/releases\//i.test(
+      event.origin_url || "",
+    )
+  )
+    return event.summary;
+  return event.summary
+    .replace(
+      /^#{1,6}\s+(?:what['’]s (?:new|changed)|changelog|release notes)\s*[-*:]?\s*/i,
+      "",
+    )
+    .replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1");
+}
 export function EventList({ items }: { items: EventRow[] }) {
   return (
     <div className="event-list">
       {items.map((e) => (
         <article key={e.id}>
           <div>
-            <Meta e={e} />
+            <div className="story-byline">
+              <Meta e={e} />
+              <span className="story-confidence">
+                {e.confidence}
+                {e.independent_count != null && e.independent_count > 1
+                  ? " · " + e.independent_count + " 个独立来源"
+                  : ""}
+              </span>
+            </div>
             <a className="list-title" href={"#/event/" + e.id}>
               {e.title_zh || e.title}
             </a>
             {(e.summary_zh || e.summary) && (
-              <p className="clamp2">{e.summary_zh || e.summary}</p>
+              <p className="clamp2">{storyExcerpt(e)}</p>
             )}
-          </div>
-          <div className="row-side">
-            <span>{e.confidence}</span>
-            {e.source_count > 1 && <small>{e.source_count} 个来源</small>}
-            <a
-              aria-label={"阅读 " + (e.title_zh || e.title)}
-              href={"#/event/" + e.id}
-            >
-              <ArrowRight size={17} />
-            </a>
           </div>
         </article>
       ))}

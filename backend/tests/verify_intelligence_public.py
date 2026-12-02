@@ -1,5 +1,6 @@
 """显式联网验收。只向新闻源和公共 DNS 发起请求，OpenAI 和 Bark 在进程内替换。"""
 
+import argparse
 import asyncio
 import json
 import os
@@ -11,11 +12,11 @@ import httpx
 from backend.app import db, intelligence, intelligence_transport, news, workspace
 
 
-async def check():
+async def check(source_name="IT之家"):
     workspace.init()
     news.init()
     intelligence.init()
-    source = next(s for s in news.sources() if s["name"] == "IT之家")
+    source = next(s for s in news.sources() if s["name"] == source_name)
     fetched = await news.collect(source["id"])
     if fetched["status"] != "ok":
         raise RuntimeError("本次新闻源未能返回真实资料")
@@ -24,7 +25,7 @@ async def check():
             conn,
             """SELECT e.id AS eid,a.id,a.title,a.url,a.published_at FROM events e
             JOIN articles a ON a.event_id=e.id WHERE julianday(a.published_at)>julianday('now','-36 hours')
-            AND a.source_id=? ORDER BY a.published_at DESC LIMIT 1""",
+            AND a.source_id=? AND e.confidence!='未经证实' ORDER BY a.published_at DESC LIMIT 1""",
             (source["id"],),
         )
     if not article:
@@ -106,9 +107,15 @@ async def check():
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory(prefix="newsmaster-public-") as tmp:
-        db.configure(tmp)
-        try:
-            print(json.dumps(asyncio.run(check()), ensure_ascii=False, indent=2))
-        finally:
-            db.engine.dispose()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", action="append", help="公开中文来源名，可重复指定")
+    args = parser.parse_args()
+    results = []
+    for name in args.source or ["IT之家"]:
+        with TemporaryDirectory(prefix="newsmaster-public-") as tmp:
+            db.configure(tmp)
+            try:
+                results.append(asyncio.run(check(name)))
+            finally:
+                db.engine.dispose()
+    print(json.dumps(results if args.source else results[0], ensure_ascii=False, indent=2))

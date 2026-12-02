@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
+from uuid import uuid4
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
@@ -12,6 +13,21 @@ from . import briefings, db, maintenance, workspace as ws
 
 log = logging.getLogger(__name__)
 MAX_QUEUE = 450
+
+
+class SourceRetry(Exception):
+    def __init__(self, result):
+        self.attempted = result["status"] in {"failed", "error"}
+        retry_at = result.get("retry_at")
+        self.retry_after_seconds = (
+            max(
+                1,
+                int((instant(retry_at) - datetime.now(timezone.utc)).total_seconds())
+                + 1,
+            )
+            if retry_at
+            else 60
+        )
 
 
 def instant(value):
@@ -83,12 +99,23 @@ def plan(now=None):
                     [source_id],
                 )
         if has_articles:
+            # 休眠或首次启动时，先让同批到期源有一次补采机会，再冻结错过的简报。
+            catchup_batch = None
+            if not health.get("digest_cursor") or (
+                last and now - last > timedelta(minutes=3)
+            ):
+                catchup_batch = c.exec_driver_sql(
+                    "SELECT max(id) FROM jobs WHERE kind='collect' AND status IN ('pending','running')"
+                ).scalar()
             for kind, slot in briefings.scheduled_slots(since, now):
+                payload = [kind, slot.isoformat()]
+                if catchup_batch:
+                    payload.append(catchup_batch)
                 ws.enqueue(
                     c,
                     f"digest:{kind}:{slot.date()}",
                     "digest",
-                    [kind, slot.isoformat()],
+                    payload,
                 )
             ws.mark(c, "digest_cursor", stamp)
         candidates = db.rows(
@@ -155,12 +182,18 @@ def plan(now=None):
 
 def claim():
     stamp = db.now()
-    eligible = (
-        "((status='pending' AND due_at<=?) OR (status='running' AND lease_until<=?))"
-    )
+    # 只等待恢复时已排队的首轮采集；上游退避或超时不会永久阻塞简报。
+    eligible = """((status='pending' AND due_at<=?) OR (status='running' AND lease_until<=?))
+        AND (kind!='digest' OR json_extract(payload,'$[2]') IS NULL
+             OR julianday(created_at)<=julianday('now','-4 minutes')
+             OR NOT EXISTS (SELECT 1 FROM jobs batch WHERE batch.kind='collect'
+                 AND batch.id<=json_extract(jobs.payload,'$[2]')
+                 AND ((batch.status='pending' AND batch.attempts=0 AND batch.due_at<=?)
+                      OR batch.status='running')))"""
+    args = (stamp, stamp, stamp)
     with db.read() as c:
         if not c.exec_driver_sql(
-            f"SELECT 1 FROM jobs WHERE {eligible} LIMIT 1", (stamp, stamp)
+            f"SELECT 1 FROM jobs WHERE {eligible} LIMIT 1", args
         ).first():
             return None
     with db.write() as c:
@@ -169,13 +202,14 @@ def claim():
             f"""SELECT * FROM jobs WHERE {eligible}
           ORDER BY CASE kind WHEN 'alarm' THEN 0 WHEN 'track_notice' THEN 1 WHEN 'digest' THEN 2
              WHEN 'collect' THEN 3 WHEN 'backup' THEN 4 ELSE 5 END,due_at,id LIMIT 1""",
-            (stamp, stamp),
+            args,
         )
         if not item:
             return None
+        item["claim_token"] = uuid4().hex
         c.exec_driver_sql(
-            "UPDATE jobs SET status='running',attempts=attempts+1,lease_until=? WHERE id=?",
-            (ws.later(600), item["id"]),
+            "UPDATE jobs SET status='running',attempts=attempts+1,lease_until=?,claim_token=? WHERE id=?",
+            (ws.later(600), item["claim_token"], item["id"]),
         )
         item["attempts"] += 1
         return item
@@ -188,8 +222,10 @@ async def run_job(item):
     args = json.loads(item["payload"])
     if kind == "collect":
         result = await news.collect(args[0])
-        if result.get("status") in {"error", "failed"}:
-            raise RuntimeError("新闻源本次采集失败，详见来源管理")
+        if result["status"] in {"error", "failed", "busy"} or (
+            result["status"] == "backoff" and result.get("error")
+        ):
+            raise SourceRetry(result)
     elif kind == "event":
         await intelligence.process_event(args[0])
     elif kind == "analysis_only":
@@ -236,22 +272,28 @@ async def execute(item):
     except Exception as exc:
         # 外部异常文本可能含 URL 凭据，仅记录异常类别。
         reason = f"{item['kind']} · {type(exc).__name__}"
-        failure = item["attempts"] >= 4
+        waiting = isinstance(exc, SourceRetry) and not exc.attempted
+        failure = not waiting and item["attempts"] >= 4
         with db.write() as c:
-            c.exec_driver_sql(
-                "UPDATE jobs SET status=?,due_at=?,error=?,lease_until=NULL WHERE id=?",
+            changed = c.exec_driver_sql(
+                """UPDATE jobs SET status=?,due_at=?,error=?,attempts=attempts-?,lease_until=NULL,claim_token=NULL
+                   WHERE id=? AND status='running' AND claim_token=?""",
                 (
                     "failed" if failure else "pending",
                     ws.later(
                         max(
-                            60 * 2 ** min(5, item["attempts"]),
+                            1 if waiting else 60 * 2 ** min(5, item["attempts"]),
                             getattr(exc, "retry_after_seconds", 0),
                         )
                     ),
                     reason,
+                    int(waiting),
                     item["id"],
+                    item["claim_token"],
                 ),
-            )
+            ).rowcount
+            if not changed or waiting:
+                return
             ws.audit(c, reason, "error" if failure else "warning")
             if failure and item["kind"] != "alarm":
                 ws.enqueue(
@@ -266,8 +308,9 @@ async def execute(item):
     else:
         with db.write() as c:
             c.exec_driver_sql(
-                "UPDATE jobs SET status='done',finished_at=?,lease_until=NULL,error='' WHERE id=?",
-                (db.now(), item["id"]),
+                """UPDATE jobs SET status='done',finished_at=?,lease_until=NULL,claim_token=NULL,error=''
+                   WHERE id=? AND status='running' AND claim_token=?""",
+                (db.now(), item["id"], item["claim_token"]),
             )
 
 

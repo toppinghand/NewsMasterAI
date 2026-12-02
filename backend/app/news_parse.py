@@ -11,7 +11,7 @@ from urllib.parse import urljoin, urlsplit
 import feedparser
 
 from .news_net import canonical_url
-from .news_press import anthropic_records, xinhua_listing
+from .news_press import DeepSeekChanges, anthropic_records, xinhua_listing
 
 UTC = timezone.utc
 
@@ -147,12 +147,19 @@ def parse(data, adapter, url, source_name):
         records = anthropic_records(data)
         if not records:
             raise ValueError("新闻索引缺少可识别的文章链接")
+    elif adapter == "deepseek_changes":
+        page = DeepSeekChanges()
+        page.feed(data.decode("utf-8", "replace"))
+        records = page.rows[:40]
     else:
         raise ValueError("未知采集适配器")
     output = []
     seen = set()
     for title, link, summary, published, updated, author, content in records:
         target = canonical_url(urljoin(url, link)) if link else ""
+        if target and adapter == "deepseek_changes":
+            # Each dated entry has its own publisher-defined HTML anchor on this single page.
+            target += link
         title = plain(title, 350)
         if target and target not in seen and title:
             seen.add(target)
@@ -166,7 +173,7 @@ def parse(data, adapter, url, source_name):
                     published_at=published_at,
                     updated_at=updated_at,
                     occurred_at=occurrences.get(target),
-                    published_precision="day" if adapter == "anthropic" else "instant",
+                    published_precision="day" if adapter in ("anthropic", "deepseek_changes") else "instant",
                     author=plain(author, 160),
                     content=plain(content, 12000),
                 )
@@ -184,7 +191,7 @@ def agency(source, article):
         "Reuters": r"(?:by |source[:：] |©\s*|\()Reuters\b|^Reuters\b|\(路透\)|来源[：:]\s*路透|路透社.{0,5}电",
         "AP": r"Associated Press|\(AP\)|美联社.{0,5}电",
         "AFP": r"Agence France.Presse|\(AFP\)|法新社.{0,5}电",
-        "新华社": r"新华社.{0,14}[日电]|来源[：:]\s*新华社",
+        "新华社": r"新华社.{0,14}[日电]|新华社快讯[：:]|来源[：:]\s*新华社",
         "中新社": r"中新社.{0,14}[日电]|中新网.{0,14}日电|中国新闻网",
     }
     for name, pattern in wires.items():

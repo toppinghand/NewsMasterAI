@@ -1,24 +1,68 @@
 """从项目根目录执行 python -m scripts.verify_sources。正常采集写入当前档案并生成验证报告。"""
 
+import argparse
 import asyncio
+import json
+import time
 from datetime import datetime, timedelta, timezone
 from statistics import median
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from backend.app import db
 from backend.app.news_collect import collect, sources
 from backend.app.news_store import init
 
 
-async def main():
+def json_report(location, started, finished, observed):
+    with db.read() as conn:
+        totals = {
+            t: conn.exec_driver_sql("SELECT count(*) FROM " + t).scalar()
+            for t in ("sources", "articles", "events", "article_feeds", "event_timeline")
+        }
+        channels = db.rows(
+            conn, "SELECT channel,count(*) AS events FROM events GROUP BY channel ORDER BY events DESC"
+        )
+        multi = db.rows(
+            conn,
+            """SELECT title,source_count,independent_count,score,origin_url FROM events
+                                 WHERE independent_count>1 ORDER BY score DESC,id LIMIT 5""",
+        )
+        results = []
+        for s in sources():
+            row = {k: s[k] for k in ("id", "name", "url", "channel", "kind")}
+            row.update({k: v for k, v in observed[s["id"]].items() if k != "event_ids"})
+            row["newest"] = db.one(
+                conn,
+                """SELECT a.title,a.url,a.published_at FROM article_feeds f
+                                   JOIN articles a ON a.id=f.article_id WHERE f.source_id=?
+                                   ORDER BY a.published_at DESC,a.id DESC LIMIT 1""",
+                (s["id"],),
+            )
+            results.append(row)
+    payload = dict(
+        started=started,
+        finished=finished,
+        totals=totals,
+        channel_counts=channels,
+        multi_source_examples=multi,
+        results=results,
+    )
+    location.parent.mkdir(parents=True, exist_ok=True)
+    location.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+async def main(json_path=None):
     init()
+    started = db.now()
     semaphore = asyncio.Semaphore(3)
     observed = {}
 
     async def verify(source):
         async with semaphore:
+            tic = time.monotonic()
             r = await collect(source["id"], force=True)
-            observed[source["id"]] = r
+            observed[source["id"]] = {**r, "seconds": round(time.monotonic() - tic, 2)}
             print(
                 source["id"],
                 source["name"],
@@ -31,6 +75,9 @@ async def main():
 
     await asyncio.gather(*(verify(s) for s in sources()))
     stamp = db.now()
+    if json_path is not None:
+        json_report(json_path, started, stamp, observed)
+        return
     lines = [
         "# 公开新闻源实测",
         "",
@@ -90,7 +137,7 @@ async def main():
 
 Reuters 与 AP 的内容分发 API 需要相应许可，本次未开通。国际覆盖使用联合国、BBC、Sky、NPR 及亚非拉媒体；经其他公开源取得且标注通讯社的报道显示署名。Hacker News 主站异常时保留其公开 Algolia 索引入口，CoinDesk 对应 Cointelegraph。两者均在目录中分别显示自己的访问状态。[Reuters 内容分发](https://reutersagency.com/content-delivery-platforms/content-delivery) · [AP Media API](https://developer.ap.org/ap-media-api/)
 
-AI 公司消息根据入口分级。OpenAI、Google DeepMind、Anthropic 有官方新闻入口；DeepSeek、通义、Kimi、智谱的仓库提交以及 xAI SDK 只代表这些项目的开发动态。Meta 新闻室、官方产品仓库、一般媒体和社区消息分别保留出处。""",
+AI 公司消息根据入口分级。OpenAI、Google DeepMind、Anthropic 有官方新闻入口。DeepSeek 中文 API 更新日志按出版方日期和独立段落链接收录。Qwen Code、Kimi Code、智谱 ZCode 记录仓库标记为正式发布的版本。代码提交、xAI SDK 和各家工具的版本只能证明对应项目的变化。Meta 新闻室、一般媒体和社区消息分别保留出处。""",
         ]
     )
     location = Path(__file__).resolve().parents[1] / "docs" / "SOURCES.md"
@@ -99,4 +146,20 @@ AI 公司消息根据入口分级。OpenAI、Google DeepMind、Anthropic 有官�
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--isolated-json",
+        metavar="PATH",
+        type=Path,
+        help="从临时空库实测所有内置源，将逐源结果写入指定 JSON 文件",
+    )
+    args = parser.parse_args()
+    if args.isolated_json:
+        with TemporaryDirectory(prefix="newsmaster-source-audit-") as archive:
+            db.configure(archive)
+            try:
+                asyncio.run(main(args.isolated_json))
+            finally:
+                db.engine.dispose()
+    else:
+        asyncio.run(main())

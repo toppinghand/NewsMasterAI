@@ -3,6 +3,7 @@
 import html
 import hashlib
 import json
+import re
 from datetime import datetime, timedelta, timezone
 from email.message import EmailMessage
 from email.policy import SMTP
@@ -224,7 +225,11 @@ def listing():
             "items": db.rows(
                 conn,
                 """SELECT id,kind,title,brief,created_at,slot,json_array_length(items_json) AS event_count
-                         FROM digests ORDER BY slot DESC,id DESC LIMIT 150""",
+                         FROM digests ORDER BY CASE WHEN instr(slot,'-manual-')>0
+                           THEN julianday(created_at)
+                           ELSE julianday(substr(slot,1,10)||'T'||CASE kind
+                             WHEN 'morning' THEN '08:00' WHEN 'weekly' THEN '10:00'
+                             ELSE '19:30' END||':00+08:00') END DESC,id DESC LIMIT 150""",
             )
         }
 
@@ -239,6 +244,22 @@ def detail(digest_id: int):
     return row
 
 
+def html_line(line, sources):
+    """仅将快照中的已知原文链接还原为可点击的出处。"""
+    parts = []
+    start = 0
+    for match in re.finditer(r"\[([^\[\]]+)\]\(([^)\s]+)\)", line):
+        url = sources.get(match[2])
+        if url is None:
+            continue
+        parts.append(html.escape(line[start : match.start()]))
+        parts.append(
+            f'<a href="{html.escape(url, quote=True)}" rel="noreferrer">{html.escape(match[1])}</a>'
+        )
+        start = match.end()
+    return "".join(parts) + html.escape(line[start:])
+
+
 @router.get("/digests/{digest_id}/export")
 def export(
     digest_id: int,
@@ -250,6 +271,12 @@ def export(
     mime = "text/markdown"
     if format in {"html", "eml"}:
         plain = content
+        source_items = row["items"][:10] if edition == "brief" else row["items"]
+        sources = {
+            quote(item["url"], safe=":/?#@!$&'*+,;=%~-._"): item["url"]
+            for item in source_items
+            if item["url"].startswith(("https://", "http://"))
+        }
         sections = []
         for line in content.splitlines():
             if line.startswith("#"):
@@ -258,10 +285,10 @@ def export(
                     f"<h{heading}>{html.escape(line[heading:].strip())}</h{heading}>"
                 )
             elif line:
-                sections.append(f"<p>{html.escape(line)}</p>")
+                sections.append(f"<p>{html_line(line, sources)}</p>")
         links = "".join(
             f'<li><a href="{html.escape(x["url"], quote=True)}" rel="noreferrer">{html.escape(x["title"])}</a></li>'
-            for x in row["items"]
+            for x in source_items
             if x["url"].startswith(("https://", "http://"))
         )
         content = (

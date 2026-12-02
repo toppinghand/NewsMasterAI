@@ -28,7 +28,7 @@ def quiet_until(cfg, priority, moment):
     )
 
 
-def enqueue(key, title, body, priority, url=None):
+def enqueue(key, title, body, priority, url=None, *, update_translation=False):
     if url and not valid_url(url):
         return "invalid_url"
     with db.write() as conn:
@@ -41,13 +41,29 @@ def enqueue(key, title, body, priority, url=None):
             created_at,next_at) VALUES(?,?,?,?,?,'queued',?,?) ON CONFLICT(notification_key) DO NOTHING""",
             (key[:250], title[:220], body[:1400], priority, url, now, now),
         )
-        if not record.rowcount and priority == "S":
+        if record.rowcount:
+            return "queued"
+        if priority != "S" and not update_translation:
+            return "duplicate"
+        pending = db.one(
+            conn,
+            """SELECT id,priority,status,next_at FROM notifications
+               WHERE notification_key=? AND status IN ('queued','retry')""",
+            (key[:250],),
+        )
+        if not pending:
+            return "duplicate"
+        promote = priority == "S" and pending["priority"] != "S"
+        if promote or update_translation:
+            final_priority = "S" if promote else pending["priority"]
+            if final_priority != priority and title.startswith(f"[{priority}] "):
+                title = f"[{final_priority}] " + title.removeprefix(f"[{priority}] ")
+            due = now if promote and pending["status"] == "queued" else pending["next_at"]
             conn.exec_driver_sql(
-                """UPDATE notifications SET priority='S',title=?,body=?,url=?,next_at=?
-                   WHERE notification_key=? AND status='queued' AND priority<>'S'""",
-                (title[:220], body[:1400], url, now, key[:250]),
+                """UPDATE notifications SET priority=?,title=?,body=?,url=?,next_at=? WHERE id=?""",
+                (final_priority, title[:220], body[:1400], url, due, pending["id"]),
             )
-        return "queued" if record.rowcount else "duplicate"
+        return "duplicate"
 
 
 def notify_system(key, message):
@@ -96,7 +112,12 @@ def send_event(event, articles, result=None, immediate=False):
         stamp = (stamp + " · " if stamp else "") + f"更新 {src['updated_at']}"
     body = f"{event['confidence']} · {src['name']} · {stamp}\n{summary}"
     return enqueue(
-        f"event:{event['id']}:{event['revision']}", f"[{priority}] {title}", body, priority, src["url"]
+        f"event:{event['id']}:{event['revision']}",
+        f"[{priority}] {title}",
+        body,
+        priority,
+        src["url"],
+        update_translation=result is not None,
     )
 
 
@@ -109,8 +130,10 @@ class BarkProvider:
         if item.get("url"):
             try:
                 await public_target(item["url"])
-            except (ValueError, OSError):
+            except ValueError:
                 return "failed", "原文链接未通过公开网络地址校验", 0
+            except OSError:
+                return "retry", "暂时无法解析原文地址，尚未发送", 0
         try:
             url = (
                 transport.verified_base(os.getenv("BARK_BASE_URL", "https://api.day.app"), "bark") + "/push"
@@ -124,7 +147,9 @@ class BarkProvider:
             if item.get("url"):
                 payload["url"] = item["url"]
             res = await transport.send_http("POST", url, payload=payload)
-            if res.status_code == 429 or res.status_code in (502, 503, 504):
+            if res.status_code in (502, 504):
+                return "uncertain", f"Bark 网关未确认投递 HTTP {res.status_code}", 0
+            if res.status_code in (429, 503):
                 seconds = res.headers.get("retry-after", "")
                 return (
                     "retry",
@@ -136,9 +161,9 @@ class BarkProvider:
             if res.json().get("code") != 200:
                 return "failed", "Bark 未接受推送", 0
             return "sent", "", 0
-        except (httpx.ConnectError, httpx.ConnectTimeout, OSError):
+        except (httpx.ConnectError, httpx.ConnectTimeout):
             return "retry", "无法连接 Bark 服务", 0
-        except (httpx.HTTPError, ValueError, KeyError, AttributeError, TypeError):
+        except (httpx.HTTPError, OSError, ValueError, KeyError, AttributeError, TypeError):
             return "uncertain", "Bark 送达状态待核对", 0
 
 
@@ -169,8 +194,8 @@ def claim(only_id=None):
         mid = ledger.utc_midnight(today)
         end = ledger.utc_midnight(today + timedelta(days=1))
         sent = conn.exec_driver_sql(
-            """SELECT COUNT(*) FROM notifications WHERE
-            (status='sent' AND sent_at>=?) OR (status IN ('sending','uncertain') AND claimed_at>=?)""",
+            """SELECT COUNT(*) FROM notifications WHERE notification_key NOT LIKE 'test:%' AND
+            ((status='sent' AND sent_at>=?) OR (status IN ('sending','uncertain') AND claimed_at>=?))""",
             (mid, mid),
         ).scalar_one()
         for item in items:

@@ -45,6 +45,7 @@ def defaults():
             "external_spent_usd": 0,
             "manual_remaining_usd": None,
             "manual_spent_baseline": 0,
+            "manual_external_baseline": 0,
         },
         "models": {
             "enabled": False,
@@ -162,7 +163,12 @@ def snapshot(conn, cfg=None):
     external = micros(cfg["external_spent_usd"])
     available = max(0, limit - buffer - external - used)
     if cfg["manual_remaining_usd"] is not None:
-        after_snapshot = max(0, totals["spent"] - cfg["manual_spent_baseline"]) + totals["held"]
+        # 旧版快照没有外部支出基数。保守计入已有外部支出，直到账户余额重新核对。
+        after_snapshot = (
+            max(0, totals["spent"] - cfg["manual_spent_baseline"])
+            + max(0, external - cfg.get("manual_external_baseline", 0))
+            + totals["held"]
+        )
         available = max(0, min(available, micros(cfg["manual_remaining_usd"]) - buffer - after_snapshot))
     active = start <= today < end
     days = max(0, (end - max(today, start)).days)
@@ -196,7 +202,7 @@ def budget_view():
         snap = snapshot(conn, cfg)
         usage = db.rows(
             conn,
-            """SELECT id,model,tier,status,created_at,finished_at,request_id,
+            """SELECT id,model,tier,status,created_at,finished_at,retry_at,request_id,
             event_id,digest_id,input_tokens,cached_tokens,output_tokens,reasoning_tokens,error,
             estimated_micros/1000000.0 estimated_usd,actual_micros/1000000.0 actual_usd,
             tool_cost_micros/1000000.0 tool_cost_usd FROM api_usage WHERE created_at>=? AND created_at<?
@@ -210,6 +216,7 @@ def budget_view():
             snap["bounds"],
         )
     cfg.pop("manual_spent_baseline", None)
+    cfg.pop("manual_external_baseline", None)
     return {
         "settings": cfg,
         "spent_usd": snap["spent"] / SCALE,
@@ -240,9 +247,11 @@ def reserve(conn, work_key, model, job_kind, event_id, digest_id, estimated, tie
         or tier_settings not in current["tiers"]
     ):
         raise Gate("disabled")
-    attempts = db.rows(conn, "SELECT status FROM api_usage WHERE work_key=? ORDER BY id DESC", (work_key,))
-    if any(a["status"] != "retryable" for a in attempts) or len(attempts) >= 3:
+    attempts = db.rows(conn, "SELECT status,model FROM api_usage WHERE work_key=?", (work_key,))
+    if any(a["status"] not in ("retryable", "incompatible") for a in attempts) or len(attempts) >= 3:
         raise Gate("already_processed")
+    if any(a["status"] == "incompatible" and a["model"] == model for a in attempts):
+        raise Gate("incompatible")
     snap = snapshot(conn)
     tier = tier_settings["tier"]
     if not snap["active"] or estimated <= 0 or estimated > snap["available"]:

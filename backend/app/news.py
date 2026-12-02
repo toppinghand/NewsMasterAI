@@ -2,6 +2,7 @@
 
 import json
 import re
+from datetime import datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -46,7 +47,7 @@ def serialize(row):
     return row
 
 
-def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, event_id=None):
+def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, event_id=None, days=None):
     where = []
     args = []
     has_ai = table(conn, "ai_analyses") and bool(
@@ -61,6 +62,12 @@ def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, 
             )
         }
     weights = preferences.get("channel_weights", {})
+    if days is not None:
+        if days not in (1, 7, 30):
+            raise HTTPException(422, "时间范围支持最近 1、7 或 30 天")
+        cutoff = datetime.fromisoformat(db.now()) - timedelta(days=days)
+        where.append("e.updated_at>=?")
+        args.append(cutoff.isoformat(timespec="seconds"))
     if event_id is not None:
         where.append("e.id=?")
         args.append(event_id)
@@ -151,10 +158,20 @@ def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, 
 
 
 def list_events(
-    q="", channel="", page=1, limit=30, saved=False, scope="all", sort="score", kind="", topic="", tag=""
+    q="",
+    channel="",
+    page=1,
+    limit=30,
+    saved=False,
+    scope="all",
+    sort="score",
+    kind="",
+    topic="",
+    tag="",
+    days=None,
 ):
     with db.read() as conn:
-        return _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag)
+        return _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, days=days)
 
 
 @router.get("/events")
@@ -169,8 +186,9 @@ def event_list(
     kind: str = "",
     topic: str = "",
     tag: str = "",
+    days: int | None = None,
 ):
-    return list_events(q, channel, page, limit, saved, scope, sort, kind, topic, tag)
+    return list_events(q, channel, page, limit, saved, scope, sort, kind, topic, tag, days)
 
 
 def resolve_event(conn, event_id):

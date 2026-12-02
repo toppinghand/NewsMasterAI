@@ -6,7 +6,18 @@ from datetime import datetime, timedelta, timezone
 
 from . import db
 from .news_catalog import CATALOG
-from .news_language import RUMOR, classify, feature, fingerprint, region, score_for, similarity, words
+from .news_disasters import incident
+from .news_language import (
+    RUMOR,
+    classify,
+    conflicting_details,
+    feature,
+    fingerprint,
+    region,
+    score_for,
+    similarity,
+    words,
+)
 from .news_parse import agency
 
 UTC = timezone.utc
@@ -87,9 +98,22 @@ def init():
                               VALUES(?,?,?,?,?,?,?)""",
             CATALOG,
         )
-        if not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=1").scalar():
+        if not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=2").scalar():
             _refresh_existing(conn)
-            conn.exec_driver_sql("INSERT INTO news_index_meta(version) VALUES(1)")
+            conn.exec_driver_sql("INSERT OR IGNORE INTO news_index_meta(version) VALUES(1),(2),(3)")
+        elif not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=3").scalar():
+            # Older archives need only the precise disruption keys, with all user state and grouping preserved.
+            for event_id, title in conn.exec_driver_sql("SELECT id,title FROM events"):
+                disruption = incident(title)
+                if disruption:
+                    conn.exec_driver_sql(
+                        "UPDATE events SET features=json_set(features,'$.disruption',json(?)) WHERE id=?",
+                        (dump(disruption), event_id),
+                    )
+                    conn.exec_driver_sql(
+                        "INSERT OR IGNORE INTO event_keys VALUES(?,?)", (event_id, "d:" + disruption["key"])
+                    )
+            conn.exec_driver_sql("INSERT INTO news_index_meta(version) VALUES(3)")
 
 
 def confidence(kind, origins, title):
@@ -104,29 +128,61 @@ def confidence(kind, origins, title):
 
 def keys(f):
     high = ["e:" + x for x in f["entities"]] + ["p:" + x for x in f["products"]]
+    if f.get("disruption"):
+        high.append("d:" + f["disruption"]["key"])
     return high + ["t:" + x for x in sorted(f["tokens"], key=lambda x: (-len(x), x))[:25]]
 
 
 def _refresh_existing(conn):
     # Rebuild only derived fields when upgrading an earlier archive. Article IDs,
     # user feedback, notifications and event revisions remain stable.
+    corrected = {
+        row[0]
+        for row in conn.exec_driver_sql(
+            """SELECT DISTINCT event_id FROM articles WHERE agency<>'新华社' AND
+               (ltrim(summary) LIKE '新华社快讯：%' OR ltrim(summary) LIKE '新华社快讯:%')"""
+        )
+    }
+    if corrected:
+        conn.exec_driver_sql("""UPDATE articles SET agency='新华社' WHERE agency<>'新华社' AND
+                             (ltrim(summary) LIKE '新华社快讯：%' OR ltrim(summary) LIKE '新华社快讯:%')""")
+        for event_id in corrected:
+            kinds = db.rows(
+                conn,
+                """SELECT a.agency,s.kind FROM articles a JOIN sources s ON s.id=a.source_id
+                                     WHERE a.event_id=?""",
+                (event_id,),
+            )
+            origins = {r["agency"] for r in kinds if r["kind"] in ("official", "media", "wire")}
+            genres = {r["kind"] for r in kinds}
+            highest = next(
+                k for k in ("official", "wire", "media", "research", "community", "aggregator") if k in genres
+            )
+            title = conn.exec_driver_sql("SELECT title FROM events WHERE id=?", (event_id,)).scalar()
+            conn.exec_driver_sql(
+                "UPDATE events SET independent_count=?,confidence=? WHERE id=?",
+                (len(origins), confidence(highest, len(origins), title), event_id),
+            )
     entries = db.rows(
         conn,
-        """SELECT e.*,s.kind FROM events e JOIN articles a ON a.url=e.origin_url
+        """SELECT e.*,s.kind,s.channel AS source_channel FROM events e JOIN articles a ON a.url=e.origin_url
         JOIN sources s ON s.id=a.source_id ORDER BY e.id""",
     )
     for e in entries:
         f = feature(e["title"], e["summary"])
+        channel, topic = classify(e["title"], e["summary"], e["source_channel"])
         stamp = e["updated_at"] if e["published_at"] else None
         score, reasons = score_for(
-            f, e["channel"], e["kind"], stamp, e["independent_count"], e["revision"], e["title"]
+            f, channel, e["kind"], stamp, e["independent_count"], e["revision"], e["title"]
         )
         conn.exec_driver_sql(
-            """UPDATE events SET features=?,entities=?,region=?,score=?,score_reasons=? WHERE id=?""",
+            """UPDATE events SET features=?,entities=?,region=?,channel=?,topic=?,score=?,score_reasons=? WHERE id=?""",
             (
                 dump(f),
                 dump(sorted(set(f["entities"]) | set(json.loads(e["entities"])))),
                 region(f),
+                channel,
+                topic,
                 score,
                 dump(reasons),
                 e["id"],
@@ -143,11 +199,44 @@ def find_event(conn, a, f, stamp):
     # Commit IDs represent distinct changes even when a maintainer reuses a message.
     if re.search(r"/commit/[0-9a-f]{7,64}(?:/|$)", a["url"]):
         return None
+    if f.get("disruption"):
+        # Publication instants (not collection or revision times) bound the match.
+        # If multiple events fit, keep the new account separate.
+        if not a["published_at"] or a.get("published_precision") == "day":
+            return None
+        info = f["disruption"]
+        when = datetime.fromisoformat(a["published_at"])
+        candidates = conn.exec_driver_sql(
+            """SELECT e.id FROM event_keys k JOIN events e ON e.id=k.event_id JOIN articles p ON p.url=e.origin_url
+               WHERE k.token=? AND json_extract(e.features,'$.disruption.key')=? AND p.published_precision='instant'
+               AND julianday(p.published_at) BETWEEN julianday(?) AND julianday(?) AND (? IS NULL OR json_extract(e.features,'$.disruption.country') IS NULL
+                    OR json_extract(e.features,'$.disruption.country')=?) LIMIT 2""",
+            (
+                "d:" + info["key"],
+                info["key"],
+                (when - timedelta(hours=24)).isoformat(timespec="seconds"),
+                (when + timedelta(hours=24)).isoformat(timespec="seconds"),
+                info["country"],
+                info["country"],
+            ),
+        ).all()
+        return candidates[0][0] if len(candidates) == 1 else None
     if len(a["summary"]) >= 68:
         matches = db.rows(
-            conn, "SELECT event_id,title FROM articles WHERE body_fp=? LIMIT 12", (fingerprint(a["summary"]),)
+            conn,
+            """SELECT event_id,title,coalesce(updated_at,published_at) AS dated
+                     FROM articles WHERE body_fp=? ORDER BY id DESC LIMIT 12""",
+            (fingerprint(a["summary"]),),
         )
         for match in matches:
+            if incident(match["title"]):
+                continue
+            if match["dated"] and abs(
+                datetime.fromisoformat(stamp) - datetime.fromisoformat(match["dated"])
+            ) > timedelta(days=4):
+                continue
+            if conflicting_details(f, feature(match["title"])):
+                continue
             a_words, b_words = words(a["title"]), words(match["title"])
             if (
                 len(a_words & b_words) >= 2
@@ -175,6 +264,9 @@ def find_event(conn, a, f, stamp):
     )
     best = (0, None)
     for c in candidates:
+        previous = json.loads(c["features"])
+        if previous.get("disruption"):
+            continue
         if c["title"].casefold() == a["title"].casefold():
             if (
                 re.search(
@@ -197,7 +289,7 @@ def find_event(conn, a, f, stamp):
                 != c["title"].casefold().split("interview with ")[-1]
             ):
                 continue
-        sim = similarity(f, json.loads(c["features"]))
+        sim = similarity(f, previous)
         if sim > best[0]:
             best = (sim, c["id"])
     return best[1]
@@ -229,6 +321,16 @@ def ingest(conn, source, a, collected=None):
         conn.exec_driver_sql(
             "INSERT OR IGNORE INTO article_feeds VALUES(?,?,?)", (old["id"], source["id"], collected)
         )
+        return "unchanged", old["event_id"]
+    # An undated or older replay must not roll back a revision explicitly dated by the publisher.
+    if (
+        old
+        and old["updated_at"]
+        and (
+            (a["updated_at"] and a["updated_at"] < old["updated_at"])
+            or (not a["updated_at"] and (a["published_at"] or "") <= old["updated_at"])
+        )
+    ):
         return "unchanged", old["event_id"]
     body_fp = fingerprint(a["summary"])
     title_fp = fingerprint(a["title"])
@@ -293,13 +395,10 @@ def ingest(conn, source, a, collected=None):
     )
     origin = duplicate_origin or origin
     if old:
-        # Older feed snapshots must not undo a newer known revision of the same URL.
-        if old["updated_at"] and a["updated_at"] and old["updated_at"] > a["updated_at"]:
-            return "unchanged", event_id
         article_id = old["id"]
         conn.exec_driver_sql(
             """UPDATE articles SET title=?,summary=?,content=?,title_fp=?,body_fp=?,
-          published_at=COALESCE(?,published_at),updated_at=? WHERE id=?""",
+          published_at=COALESCE(?,published_at),updated_at=COALESCE(?,updated_at) WHERE id=?""",
             (
                 a["title"],
                 a["summary"],
@@ -376,11 +475,17 @@ def ingest(conn, source, a, collected=None):
             )
         )
         evt_title = a["title"] if primary else e["title"]
+        evt_channel = channel if primary else e["channel"]
         final_conf = confidence(highest, len(origins), evt_title)
-        primary_feat = f if primary else json.loads(e["features"])
+        old_features = json.loads(e["features"])
+        primary_feat = f if primary else old_features
+        if primary_feat.get("disruption") and not primary_feat["disruption"]["country"]:
+            primary_feat["disruption"]["country"] = (f.get("disruption") or {}).get("country") or (
+                old_features.get("disruption") or {}
+            ).get("country")
         score, reasons = score_for(
             primary_feat,
-            e["channel"],
+            evt_channel,
             highest,
             max(stamp, e["updated_at"])
             if e["published_at"] or a["published_at"] or a["updated_at"]
@@ -394,7 +499,8 @@ def ingest(conn, source, a, collected=None):
         ).scalar()
         conn.exec_driver_sql(
             """UPDATE events SET revision=?,source_count=?,independent_count=?,confidence=?,score=?,score_reasons=?,
-          updated_at=?,title=?,summary=?,source_name=?,origin_url=?,features=?,entities=?,published_at=? WHERE id=?""",
+          updated_at=?,title=?,summary=?,source_name=?,origin_url=?,features=?,entities=?,published_at=?,
+          channel=?,topic=?,region=? WHERE id=?""",
             (
                 rev,
                 cnt,
@@ -410,6 +516,9 @@ def ingest(conn, source, a, collected=None):
                 dump(primary_feat),
                 dump(sorted(set(f["entities"]) | set(json.loads(e["entities"])))),
                 e["published_at"] or a["published_at"],
+                evt_channel,
+                topic if primary else e["topic"],
+                region(primary_feat),
                 event_id,
             ),
         )

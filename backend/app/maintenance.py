@@ -251,7 +251,7 @@ RETENTION = """SELECT e.id FROM events e WHERE julianday(e.updated_at)<julianday
     AND NOT EXISTS(SELECT 1 FROM digests d,json_each(d.items_json) j WHERE json_extract(j.value,'$.id')=e.id)
     AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.notification_key LIKE 'event:'||e.id||':%')
     AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.status IN ('pending','running','failed') AND
-        ((j.kind='event' AND json_extract(j.payload,'$[0]')=e.id) OR
+        ((j.kind IN ('event','analysis_only') AND json_extract(j.payload,'$[0]')=e.id) OR
         (j.kind='track_notice' AND json_extract(j.payload,'$[1]')=e.id)))"""
 
 

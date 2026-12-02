@@ -36,7 +36,11 @@ def verified_base(base, service):
 
 async def send_http(method, url, headers=None, payload=None):
     # 在连接前验证所有 DNS 结果。保留设备原有代理策略。
-    host, ip, _ = await public_target(url)
+    try:
+        host, ip, _ = await public_target(url)
+    except OSError as exc:
+        # 还在本机进行域名校验，尚未把请求或凭据交给服务。
+        raise httpx.ConnectError("暂时无法解析服务地址") from exc
     remote = httpx.URL(url)
     proxies = getproxies()
     proxy = None if proxy_bypass(host) else proxies.get("https") or proxies.get("all")

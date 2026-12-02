@@ -37,12 +37,14 @@ type Mutate = (work: () => Promise<unknown>, msg?: string) => Promise<boolean>;
 
 function RuleForm({
   item,
+  keyword,
   sources,
   submit,
   close,
   busy,
 }: {
   item?: Rule;
+  keyword?: string;
   sources: Source[];
   submit: (f: Omit<Rule, "id">) => void;
   close: () => void;
@@ -71,7 +73,7 @@ function RuleForm({
           名称
           <input
             name="name"
-            defaultValue={item?.name}
+            defaultValue={item?.name ?? keyword}
             required
             maxLength={80}
           />
@@ -80,7 +82,7 @@ function RuleForm({
           关键词组合
           <input
             name="keywords"
-            defaultValue={item?.keywords.join("，")}
+            defaultValue={item?.keywords.join("，") ?? keyword}
             required
             placeholder="例如 OpenAI+模型，ChatGPT+额度"
           />
@@ -209,11 +211,12 @@ function MatchList({ items }: { items: MatchedVersion[] }) {
     </div>
   );
 }
-export function Tracking() {
+export function Tracking({ keyword }: { keyword: string }) {
   const rules = useData<Items<Rule>>("/tracking"),
     sources = useData<Items<Source>>("/sources"),
     cmd = useCommand(),
-    [edit, setEdit] = useState<number | null>(null),
+    [draftKeyword, setDraftKeyword] = useState(keyword),
+    [edit, setEdit] = useState<number | null>(keyword ? 0 : null),
     [del, setDel] = useState<number | null>(null),
     [chosen, pick] = useState(0),
     records = useData<Items<MatchedVersion>>(
@@ -240,7 +243,13 @@ export function Tracking() {
   return (
     <>
       <Heading title="自定义追踪" desc="按关键词、来源和重要性跟进关心的话题。">
-        <button className="primary" onClick={() => setEdit(0)}>
+        <button
+          className="primary"
+          onClick={() => {
+            setDraftKeyword("");
+            setEdit(0);
+          }}
+        >
           <Plus size={15} />
           新建规则
         </button>
@@ -253,8 +262,9 @@ export function Tracking() {
           <State loading />
         ) : (
           <RuleForm
-            key={edit}
+            key={edit + ":" + draftKeyword}
             item={items.find((r) => r.id === edit)}
+            keyword={edit === 0 ? draftKeyword : undefined}
             sources={sources.data.items}
             busy={cmd.busy}
             close={() => setEdit(null)}

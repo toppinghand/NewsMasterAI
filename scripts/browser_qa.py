@@ -1,7 +1,7 @@
 """在真实新闻库的隔离快照上运行交互与截图；不发送消息或消费额度。"""
 
 import argparse
-from contextlib import closing
+from contextlib import closing, contextmanager
 import json
 import os
 from pathlib import Path
@@ -171,16 +171,13 @@ def run(url, out):
     print(f"{len(checks)} browser checks passed")
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "screenshots")
-    args = parser.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
+@contextmanager
+def isolated_service(root, snapshot):
     with TemporaryDirectory(prefix="newsmaster-browser-") as temp:
         directory = Path(temp) / "data"
         directory.mkdir()
         with closing(
-            sqlite3.connect((ROOT / "data" / "news.db").as_uri() + "?mode=ro", uri=True)
+            sqlite3.connect(snapshot.resolve().as_uri() + "?mode=ro", uri=True)
         ) as prod:
             with closing(sqlite3.connect(directory / "news.db")) as clone:
                 prod.backup(clone)
@@ -205,7 +202,7 @@ def main():
         url = f"http://127.0.0.1:{port}"
         proc = subprocess.Popen(
             [sys.executable, "-m", "backend.control", "supervise"],
-            cwd=ROOT,
+            cwd=root,
             env=env,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )
@@ -215,20 +212,33 @@ def main():
                 if proc.poll() is not None:
                     raise RuntimeError("验收服务启动失败")
                 try:
-                    with client.open(url + "/api/health", timeout=1):
-                        break
+                    with client.open(url + "/api/health", timeout=1) as health:
+                        state = json.loads((directory / "instance.json").read_text(encoding="utf-8"))
+                        if json.load(health).get("instance") == state["token"]:
+                            break
                 except OSError:
                     time.sleep(0.2)
-            run(url, args.out)
+            else:
+                raise RuntimeError("未能确认隔离服务的进程标识")
+            yield url, directory / "news.db"
         finally:
             subprocess.run(
                 [sys.executable, "-m", "backend.control", "stop"],
-                cwd=ROOT,
+                cwd=root,
                 env=env,
                 check=True,
                 creationflags=subprocess.CREATE_NO_WINDOW,
             )
             proc.wait(timeout=15)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", type=Path, default=ROOT / "docs" / "screenshots")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    with isolated_service(ROOT, ROOT / "data" / "news.db") as (url, _):
+        run(url, args.out)
 
 
 if __name__ == "__main__":
