@@ -87,10 +87,6 @@ def note(event_id, revision, result):
         metrics.count("budget_holds")
 
 
-def _result(state, label, detail):
-    return {"state": state, "label": label, "detail": detail}
-
-
 @router.get("/analysis-status/{event_id}")
 def analysis_status(event_id: int):
     from . import intelligence_store
@@ -102,9 +98,16 @@ def analysis_status(event_id: int):
         rev = event["revision"]
         analyzed = db.one(
             c,
-            "SELECT * FROM ai_analyses WHERE event_id=? AND revision=? ORDER BY id DESC LIMIT 1",
+            "SELECT id,model,provenance FROM ai_analyses WHERE event_id=? AND revision=? ORDER BY id DESC LIMIT 1",
             (event_id, rev),
         )
+
+        def _result(state, label, detail):
+            return {
+                "state": state, "label": label, "detail": detail,
+                "revision": rev, "analysis_id": analyzed["id"] if analyzed else None,
+            }
+
         if analyzed:
             provenance = analyzed.get("provenance", "legacy")
             if provenance == "adapter":

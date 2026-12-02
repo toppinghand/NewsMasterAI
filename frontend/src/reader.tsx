@@ -636,7 +636,26 @@ export function DigestEvent({
     />
   );
 }
+interface AnalysisStatus {
+  state: string;
+  label: string;
+  detail: string;
+  revision: number;
+  analysis_id: number | null;
+}
+const statusRefreshDelay = (status?: AnalysisStatus) =>
+  status?.analysis_id ? 30_000 : 4_000;
+const retryFailedRead = (data?: unknown) => (data === undefined ? 4_000 : 0);
+
 export function Detail({ id, tab }: { id: number; tab: string }) {
+  const status = useData<AnalysisStatus>(
+    "/analysis-status/" + id,
+    0,
+    statusRefreshDelay,
+  );
+  const contentVersion = status.data
+    ? `${status.data.revision}/${status.data.analysis_id ?? ""}`
+    : "";
   const item = useData<
       EventRow & {
         articles: Article[];
@@ -661,10 +680,11 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
           article_id: number;
         }[];
       }
-    >("/events/" + id),
-    analysis = useData<Items<Analysis>>("/events/" + id + "/analysis"),
-    status = useData<{ state: string; label: string; detail: string }>(
-      "/analysis-status/" + id,
+    >("/events/" + id, contentVersion, retryFailedRead),
+    analysis = useData<Items<Analysis>>(
+      "/events/" + id + "/analysis",
+      contentVersion,
+      retryFailedRead,
     ),
     cmd = useCommand(),
     e = item.data;

@@ -255,16 +255,35 @@ const batchStates: Record<string, string> = {
   active: "处理中",
   queued: "等待执行",
 };
+const recentTaskLimit = 3;
+const batchRefreshDelay = (data?: { items: Batch[] }) =>
+  !data ||
+  data.items.some((b) =>
+    ["pending", "active", "running", "queued"].includes(b.status),
+  )
+    ? 4_000
+    : 30_000;
+
 export function HistoryPanel({ eventId }: { eventId?: number }) {
   const [hours, setHours] = useState("6"),
     [opened, setOpened] = useState(false),
+    [showEarlier, setShowEarlier] = useState(false),
     [ids, setIds] = useState(eventId ? String(eventId) : ""),
     [manual, setManual] = useState(Boolean(eventId)),
     [limit, setLimit] = useState("0.25"),
     [notify, setNotify] = useState(false),
     [preview, setPreview] = useState<Preview | null>(null);
+  const path = eventId
+    ? "/analysis/backfills?limit=" + recentTaskLimit
+    : "/analysis/backfills";
   const cmd = useCommand(),
-    tasks = useData<{ items: Batch[] }>(opened ? "/analysis/backfills" : null);
+    tasks = useData<{ items: Batch[] }>(
+      opened ? path : null,
+      0,
+      batchRefreshDelay,
+    );
+  const items = tasks.data?.items ?? [];
+  const visibleTasks = showEarlier ? items : items.slice(0, recentTaskLimit);
   function requestBody() {
     const event_ids = manual
       ? ids
@@ -403,8 +422,8 @@ export function HistoryPanel({ eventId }: { eventId?: number }) {
           opened ? (
             <State loading />
           ) : null
-        ) : tasks.data.items.length ? (
-          tasks.data.items.map((t) => (
+        ) : visibleTasks.length ? (
+          visibleTasks.map((t) => (
             <article className="batch-row" key={t.id}>
               <strong>
                 任务 {t.id} · {batchStates[t.status] || t.status}
@@ -448,6 +467,15 @@ export function HistoryPanel({ eventId }: { eventId?: number }) {
           ))
         ) : (
           <p className="hint">尚无历史分析任务。</p>
+        )}
+        {!eventId && items.length > recentTaskLimit && (
+          <button
+            type="button"
+            aria-expanded={showEarlier}
+            onClick={() => setShowEarlier(!showEarlier)}
+          >
+            {showEarlier ? "仅看最近三条" : "查看更早任务"}
+          </button>
         )}
       </div>
     </details>

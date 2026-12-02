@@ -259,10 +259,30 @@ def test_provenance_survives_restart_and_revision(operator):
         VALUES('only-test',?,?,1,'fixture','{}','[]',?)""",
             (eid, rev, db.now()),
         )
-    assert operator.get(path).json()["state"] == "legacy"
+    analyzed = operator.get(path).json()
+    assert analyzed["state"] == "legacy"
+    assert analyzed["revision"] == rev and analyzed["analysis_id"] > 0
     with db.write() as c:
         c.exec_driver_sql("UPDATE ai_analyses SET provenance='adapter'")
     assert operator.get(path).json()["state"] == "adapter"
+    with db.write() as c:
+        c.exec_driver_sql("UPDATE events SET revision=revision+1 WHERE id=?", (eid,))
+    updated = operator.get(path).json()
+    assert updated["revision"] == rev + 1 and updated["analysis_id"] is None
+
+
+def test_recent_task_limit_keeps_older_history(operator):
+    with db.write() as c:
+        for number in range(5):
+            c.exec_driver_sql(
+                """INSERT INTO analysis_batches(token,state,max_micros,notify,created_at,credential_id)
+                   VALUES(?,'done',10000,0,?,'fixture')""",
+                (f"recent-test-{number}", db.now()),
+            )
+    path = "/api/analysis/backfills"
+    recent = operator.get(path, params={"limit": 3}).json()["items"]
+    assert [batch["id"] for batch in recent] == [5, 4, 3]
+    assert len(operator.get(path).json()["items"]) == 5
 
 
 def test_real_sampler_persists_initial_and_incomplete_reports(operator):

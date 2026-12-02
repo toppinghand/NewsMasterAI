@@ -235,7 +235,11 @@ export async function api<T>(
     );
   return data as T;
 }
-export function useData<T>(path: string | null, version = 0) {
+export function useData<T>(
+  path: string | null,
+  version: string | number = 0,
+  refreshDelay?: (data?: T) => number,
+) {
   const [revision, reload] = useState(0),
     [state, setState] = useState<{
       key: string | null;
@@ -245,20 +249,48 @@ export function useData<T>(path: string | null, version = 0) {
   const refresh = useCallback(() => reload((i) => i + 1), []);
   useEffect(() => {
     if (!path) return;
+    const url = path;
     const ac = new AbortController();
+    let timer: number | undefined;
+    let loading = false;
     setState((s) =>
       s.key === path ? { key: path, data: s.data } : { key: path },
     );
-    api<T>(path, "GET", undefined, ac.signal)
-      .then((data) => {
-        if (!ac.signal.aborted) setState({ key: path, data });
-      })
-      .catch((e) => {
+    async function read() {
+      if (loading || ac.signal.aborted) return;
+      loading = true;
+      let data: T | undefined;
+      try {
+        data = await api<T>(url, "GET", undefined, ac.signal);
+        if (!ac.signal.aborted) setState({ key: url, data });
+      } catch (error) {
         if (!ac.signal.aborted)
-          setState({ key: path, error: String(e.message || e) });
-      });
-    return () => ac.abort();
-  }, [path, revision, version]);
+          setState((s) => ({
+            key: url,
+            data: refreshDelay && s.key === url ? s.data : undefined,
+            error: error instanceof Error ? error.message : String(error),
+          }));
+      } finally {
+        loading = false;
+        if (!ac.signal.aborted && refreshDelay && !document.hidden) {
+          const delay = refreshDelay(data);
+          if (delay > 0) timer = window.setTimeout(read, delay);
+        }
+      }
+    }
+    function visibilityChanged() {
+      window.clearTimeout(timer);
+      if (!document.hidden) void read();
+    }
+    void read();
+    if (refreshDelay)
+      document.addEventListener("visibilitychange", visibilityChanged);
+    return () => {
+      ac.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+    };
+  }, [path, revision, version, refreshDelay]);
   return {
     data: state.key === path ? state.data : undefined,
     error: state.key === path ? state.error : undefined,

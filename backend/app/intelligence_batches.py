@@ -4,9 +4,9 @@ import hashlib
 import json
 import time
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
-from typing import Literal
+from typing import Annotated, Literal
 
 from . import db, credentials, intelligence_ai as ai, intelligence_store as ledger
 from . import intelligence_notifications as outbox
@@ -227,12 +227,12 @@ def batch_view(conn, ident):
 
 
 @router.get("")
-def listing():
+def listing(limit: Annotated[int, Query(ge=1, le=50)] = 50):
     with db.read() as conn:
         return {
             "items": [
                 batch_view(conn, r[0])
-                for r in conn.exec_driver_sql("SELECT id FROM analysis_batches ORDER BY id DESC LIMIT 50")
+                for r in conn.exec_driver_sql("SELECT id FROM analysis_batches ORDER BY id DESC LIMIT ?", (limit,))
             ]
         }
 
