@@ -80,7 +80,13 @@ test("同额余额仅在主动重新核对后更新账本基数", async ({ page,
     );
     await page.getByRole("button", { name: "保存预算" }).click();
     expect((await updated).ok()).toBeTruthy();
-    expect(writes).toEqual([{ manual_remaining_usd: 23 }]);
+    const current = (await (await request.get(route)).json()).settings;
+    expect(writes).toEqual([
+      {
+        manual_remaining_usd: 23,
+        expected_cycle: { start: current.cycle_start, end: current.cycle_end },
+      },
+    ]);
     await expect(
       page.getByLabel("已重新核对账户余额", { exact: false }),
     ).not.toBeChecked();

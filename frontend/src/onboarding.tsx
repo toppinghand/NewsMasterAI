@@ -255,6 +255,11 @@ function StepsContent({ step }: { step: number }) {
             余额。
           </p>
           <BudgetForm
+            key={
+              budget.data.settings.cycle_start +
+              "/" +
+              budget.data.settings.cycle_end
+            }
             cfg={{
               ...budget.data.settings,
               platform_spent_usd: budget.data.platform_spent_usd,

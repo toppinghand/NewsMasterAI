@@ -193,6 +193,7 @@ def test_operator_boundary_and_cookie_reuse(operator, monkeypatch):
         "/api/events/10/merge",
         "/api/events/10/split",
         "/api/event-edits/1/undo",
+        "/api/budget/renewal/confirm",
     ):
         assert (
             operator.post(path, headers={"X-NewsMaster-Token": ""}, json={}).status_code

@@ -43,6 +43,8 @@ def defaults():
         "budget": {
             "cycle_start": first.isoformat(),
             "cycle_end": next_month.isoformat(),
+            "renewal_anchor_day": None,
+            "renewal_weights": None,
             "limit_usd": 100,
             "regular_usd": 65,
             "reserve_usd": 30,
@@ -403,6 +405,8 @@ def budget_view():
     cfg.pop("manual_external_baseline", None)
     cfg.pop("manual_account_identity", None)
     cfg.pop("test_carry_micros", None)
+    cfg.pop("renewal_anchor_day", None)
+    cfg.pop("renewal_weights", None)
     platform_baseline = (cfg["platform_local_baseline"] + cfg["platform_external_baseline"]) / SCALE
     cfg.pop("platform_local_baseline", None)
     cfg.pop("platform_external_baseline", None)

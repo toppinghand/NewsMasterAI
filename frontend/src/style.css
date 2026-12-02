@@ -1693,6 +1693,50 @@ footer button {
 .billing-insights aside > .section > .hint {
   margin-top: 16px;
 }
+.renewal-panel {
+  padding: clamp(14px, 2vw, 24px);
+  border-top: 2px solid var(--ink);
+}
+.renewal-panel.renewal-due {
+  border-top: 3px solid var(--accent);
+}
+.renewal-heading,
+.renewal-period {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 7px 12px;
+}
+.renewal-heading {
+  align-items: center;
+  justify-content: space-between;
+}
+.renewal-heading h2 {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+}
+.renewal-due h2 {
+  color: var(--accent);
+}
+.renewal-period {
+  margin: 12px 0 6px;
+}
+.renewal-period small {
+  color: var(--muted);
+}
+.renewal-form {
+  margin-top: 14px;
+}
+.renewal-form .form-grid {
+  max-width: 360px;
+  margin: 12px 0;
+}
+.renewal-form .consent-line {
+  width: fit-content;
+}
+.renewal-form .primary {
+  margin-top: 8px;
+}
 .analysis-status {
   color: var(--accent);
 }

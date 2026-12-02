@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useState, type FormEvent } from "react";
 import { BellRing, RefreshCw } from "lucide-react";
 import { ConnectionPanel } from "./connections";
 import {
@@ -7,6 +7,7 @@ import {
   RecommendationsPanel,
 } from "./modelProgram";
 import { BillingInsights } from "./billing";
+import { BudgetRenewal, type Renewal } from "./renewal";
 import {
   api,
   Heading,
@@ -124,6 +125,10 @@ export function BudgetForm({
   expanded?: boolean;
 }) {
   const cmd = useCommand(),
+    [originalCycle] = useState(() => ({
+      start: cfg.cycle_start,
+      end: cfg.cycle_end,
+    })),
     [rechecked, setRechecked] = useState(false);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -144,7 +149,11 @@ export function BudgetForm({
         patch[k] = value;
     }
     await cmd.run(async () => {
-      if (Object.keys(patch).length) await api("/budget", "PUT", patch);
+      if (Object.keys(patch).length)
+        await api("/budget", "PUT", {
+          ...patch,
+          expected_cycle: originalCycle,
+        });
       setRechecked(false);
       refresh();
     }, "周期预算已保存");
@@ -264,7 +273,12 @@ function Reconcile({ r, refresh }: { r: Usage; refresh: () => void }) {
 }
 export function BudgetPage() {
   const b = useData<Budget>("/budget"),
+    renewal = useData<Renewal>("/budget/renewal"),
     d = b.data;
+  const refresh = useCallback(() => {
+    b.refresh();
+    renewal.refresh();
+  }, [b.refresh, renewal.refresh]);
   if (!d)
     return (
       <>
@@ -283,7 +297,7 @@ export function BudgetPage() {
           "（结束日不含） · 本地账本估算"
         }
       >
-        <button onClick={b.refresh}>
+        <button onClick={refresh}>
           <RefreshCw size={14} />
           刷新
         </button>
@@ -338,12 +352,18 @@ export function BudgetPage() {
       <p className="hint">
         此处按本机账本控制请求。共享账户的其他应用也可能产生费用，请按平台账单更新余额。
       </p>
+      <BudgetRenewal
+        draft={renewal.data}
+        error={renewal.error}
+        refresh={refresh}
+      />
       <BudgetForm
+        key={d.settings.cycle_start + "/" + d.settings.cycle_end}
         cfg={{
           ...d.settings,
           platform_spent_usd: d.platform_spent_usd ?? null,
         }}
-        refresh={b.refresh}
+        refresh={refresh}
       />
       <BillingInsights d={d} refresh={b.refresh} />
       <Section title="各模型成本">

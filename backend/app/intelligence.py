@@ -1,6 +1,7 @@
 """模型、预算与通知 API 及调度入口。真实付费、真实通知均需用户自行启用。"""
 
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 import json
 import re
 from typing import Literal
@@ -15,6 +16,7 @@ from . import intelligence_ai as ai
 from . import intelligence_store as ledger
 from . import intelligence_transport as transport
 from . import intelligence_notifications as outbox
+from . import intelligence_renewal as renewal
 from . import intelligence_batches as batches
 
 router = APIRouter()
@@ -39,6 +41,12 @@ class Budget(ConfigModel):
     external_spent_usd: float = Field(ge=0, le=1_000_000)
     manual_remaining_usd: float | None = Field(default=None, ge=0, le=1_000_000)
     platform_spent_usd: float | None = Field(default=None, ge=0, le=1_000_000)
+
+
+class RenewalConfirmation(ConfigModel):
+    token: str = Field(pattern=r"^[a-f0-9]{64}$", max_length=64)
+    grant_usd: Decimal = Field(gt=0, le=1_000_000, decimal_places=2)
+    remaining_usd: Decimal | None = Field(default=None, ge=0, le=1_000_000, decimal_places=2)
 
 
 class Tier(ConfigModel):
@@ -128,48 +136,98 @@ def get_budget():
     return ledger.budget_view()
 
 
+def _save_budget(conn, old, changes, identity, draft=None):
+    cfg = old | merge(Budget, old, changes)
+    distributable = max(0, Decimal(str(cfg["limit_usd"])) - Decimal(str(cfg["buffer_usd"])))
+    allocated = Decimal(str(cfg["regular_usd"])) + Decimal(str(cfg["reserve_usd"]))
+    if cfg["cycle_start"] >= cfg["cycle_end"] or allocated > distributable:
+        raise HTTPException(422, "请检查周期、常规预算、储备及安全缓冲总额")
+    changed_cycle = (cfg["cycle_start"], cfg["cycle_end"]) != (old["cycle_start"], old["cycle_end"])
+    changed_account = old["manual_account_identity"] != identity
+    if draft:
+        cfg["renewal_anchor_day"] = draft["anchor_day"]
+        cfg["renewal_weights"] = [draft["regular_weight"], draft["reserve_weight"]]
+    else:
+        if cfg["cycle_end"] != old["cycle_end"]:
+            cfg["renewal_anchor_day"] = date.fromisoformat(cfg["cycle_end"]).day
+        if any(cfg[k] != old[k] for k in ("regular_usd", "reserve_usd")):
+            cfg["renewal_weights"] = None
+    if changed_cycle or changed_account:
+        if "manual_remaining_usd" not in changes:
+            cfg.update(
+                manual_remaining_usd=None,
+                last_reconciled_at=None,
+                manual_account_identity="",
+                manual_spent_baseline=0,
+                manual_external_baseline=0,
+            )
+        if "platform_spent_usd" not in changes:
+            cfg["platform_spent_usd"] = None
+    if cfg["platform_spent_usd"] is None:
+        cfg.update(platform_checked_at=None, platform_local_baseline=0, platform_external_baseline=0)
+    elif "platform_spent_usd" in changes:
+        cfg["platform_local_baseline"] = ledger.snapshot(conn, cfg)["spent"]
+        cfg["platform_external_baseline"] = ledger.micros(cfg["external_spent_usd"])
+        cfg["platform_checked_at"] = db.now()
+    if "manual_remaining_usd" in changes:
+        cfg["manual_spent_baseline"] = ledger.snapshot(conn, cfg)["spent"]
+        cfg["manual_external_baseline"] = ledger.micros(cfg["external_spent_usd"])
+        cfg["last_reconciled_at"] = db.now() if cfg["manual_remaining_usd"] is not None else None
+        cfg["provider_blocked_at"] = None
+        cfg["manual_account_identity"] = identity
+    ledger.record_cycle(conn, cfg)
+    ledger.save(conn, "budget", cfg, [*changes, "renewal_confirmed"] if draft else changes)
+
+
 @router.put("/budget")
 def put_budget(changes: dict):
     with db.write() as conn:
         old = ledger.settings(conn, "budget")
-        cfg = merge(Budget, old, changes)
-        if (
-            cfg["cycle_start"] >= cfg["cycle_end"]
-            or cfg["limit_usd"] < cfg["regular_usd"] + cfg["reserve_usd"] + cfg["buffer_usd"]
-        ):
-            raise HTTPException(422, "请检查周期、常规预算、储备及安全缓冲总额")
-        if (
-            (cfg["cycle_start"], cfg["cycle_end"]) != (old["cycle_start"], old["cycle_end"])
-            and old["manual_remaining_usd"] is not None
-            and "manual_remaining_usd" not in changes
-        ):
-            cfg["manual_remaining_usd"] = None
-        cfg["manual_spent_baseline"] = old["manual_spent_baseline"]
-        cfg["manual_external_baseline"] = old.get("manual_external_baseline", 0)
-        cfg["manual_account_identity"] = old.get("manual_account_identity", "")
-        cfg["last_reconciled_at"] = old.get("last_reconciled_at")
-        cfg["first_enabled_day"] = old.get("first_enabled_day")
-        cfg["provider_blocked_at"] = old.get("provider_blocked_at")
-        cfg["test_carry_micros"] = old["test_carry_micros"]
-        changed_cycle = (cfg["cycle_start"], cfg["cycle_end"]) != (old["cycle_start"], old["cycle_end"])
-        changed_account = cfg["manual_account_identity"] != credentials.identity("openai")
-        if (changed_cycle or changed_account) and "platform_spent_usd" not in changes:
-            cfg["platform_spent_usd"] = None
-        cfg["platform_local_baseline"] = old.get("platform_local_baseline", 0)
-        cfg["platform_external_baseline"] = old.get("platform_external_baseline", 0)
-        cfg["platform_checked_at"] = old.get("platform_checked_at")
-        if "platform_spent_usd" in changes:
-            cfg["platform_local_baseline"] = ledger.snapshot(conn, cfg)["spent"]
-            cfg["platform_external_baseline"] = ledger.micros(cfg["external_spent_usd"])
-            cfg["platform_checked_at"] = db.now()
-        if "manual_remaining_usd" in changes:
-            cfg["manual_spent_baseline"] = ledger.snapshot(conn, cfg)["spent"]
-            cfg["manual_external_baseline"] = ledger.micros(cfg["external_spent_usd"])
-            cfg["last_reconciled_at"] = db.now() if cfg["manual_remaining_usd"] is not None else None
-            cfg["provider_blocked_at"] = None
-            cfg["manual_account_identity"] = credentials.identity("openai")
-        ledger.record_cycle(conn, cfg)
-        ledger.save(conn, "budget", cfg, changes.keys())
+        if "expected_cycle" in changes:
+            changes = dict(changes)
+            expected = changes.pop("expected_cycle")
+            if not isinstance(expected, dict) or set(expected) != {"start", "end"}:
+                raise HTTPException(422, "原账期需包含 start 和 end 两个日期")
+            if expected != {"start": old["cycle_start"], "end": old["cycle_end"]}:
+                raise HTTPException(409, "当前账期已变更，请刷新后重新编辑")
+        _save_budget(conn, old, changes, credentials.identity("openai"))
+    return get_budget()
+
+
+@router.get("/budget/renewal")
+def budget_renewal():
+    with db.read() as conn:
+        return renewal.draft(conn, ledger.settings(conn, "budget"), credentials.identity("openai"))
+
+
+@router.post("/budget/renewal/confirm")
+def confirm_budget_renewal(body: RenewalConfirmation):
+    with db.write() as conn:
+        old = ledger.settings(conn, "budget")
+        identity = credentials.identity("openai")
+        draft = renewal.draft(conn, old, identity)
+        if body.token != draft["token"]:
+            raise HTTPException(409, "续期草稿已变更，请刷新后重新核对")
+        if not draft["due"]:
+            raise HTTPException(409, "当前账期尚未结束")
+        if not identity:
+            raise HTTPException(409, "请先在本机连接设置中配置本次续期对应的模型账户")
+        remaining = body.grant_usd if body.remaining_usd is None else body.remaining_usd
+        if remaining > body.grant_usd:
+            raise HTTPException(422, "本期可用余额不能超过实际到账金额")
+        regular, reserve = renewal.allocation(body.grant_usd, draft["regular_weight"], draft["reserve_weight"])
+        changes = {
+            "cycle_start": draft["start"],
+            "cycle_end": draft["end"],
+            "limit_usd": body.grant_usd,
+            "regular_usd": regular,
+            "reserve_usd": reserve,
+            "buffer_usd": 5,
+            "manual_remaining_usd": remaining,
+            "external_spent_usd": 0,
+            "platform_spent_usd": None,
+        }
+        _save_budget(conn, old, changes, identity, draft)
     return get_budget()
 
 
