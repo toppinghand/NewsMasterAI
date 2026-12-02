@@ -14,6 +14,7 @@ from . import intelligence_store as ledger
 from . import intelligence_transport as transport
 
 KINDS = ["confirmed", "reported", "viewpoint", "inference", "rumor", "question"]
+CONNECTION_FAILURE = "未能连接模型服务"
 EVENT_MODES = {
     1: "翻译标题并简明摘要、分类和评估重要性。用有引文的说法提取核心事实。",
     2: "按来源对比各方的一致之处与分歧，解释有材料支持的背景。将可能影响标为推断，将未核实问题单列。",
@@ -264,16 +265,17 @@ def validate_output(response, sources):
     return result
 
 
-def history():
+def history(conn):
     since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
-    with db.read() as conn:
-        rows = db.rows(
-            conn,
-            """SELECT tier,COUNT(*) attempts, AVG(CASE WHEN status='success' THEN 1.0 ELSE 0.0 END) success_rate,
-              AVG(CASE WHEN status='success' THEN output_tokens END) avg_output
-              FROM api_usage WHERE created_at>=? AND status<>'reserved' GROUP BY tier""",
-            (since,),
-        )
+    # 连接未建立时模型没有收到请求。保留费用账本与重试计数，只从模型健康统计中剔除。
+    rows = db.rows(
+        conn,
+        """SELECT tier,COUNT(*) attempts, AVG(CASE WHEN status='success' THEN 1.0 ELSE 0.0 END) success_rate,
+          AVG(CASE WHEN status='success' THEN output_tokens END) avg_output
+          FROM api_usage WHERE created_at>=? AND status<>'reserved'
+          AND NOT (status='retryable' AND error=?) GROUP BY tier""",
+        (since, CONNECTION_FAILURE),
+    )
     return {r["tier"]: r for r in rows}
 
 
@@ -302,7 +304,8 @@ async def analyze(
         return {"status": "before_activation"}
     if not records:
         return {"status": "no_sources"}
-    stats = history()
+    with db.read() as conn:
+        stats = history(conn)
     levels = route(
         score,
         independent,
@@ -473,7 +476,7 @@ async def execute(
     except transport.Unsent:
         state, actual, error = "rejected", 0, "本机连接已更换，请重新授权"
     except (httpx.ConnectError, httpx.ConnectTimeout):
-        state, actual, error = "retryable", 0, "未能连接模型服务"
+        state, actual, error = "retryable", 0, CONNECTION_FAILURE
         retry_delay = 120
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, OSError):
         pass  # 不持久化带有凭据、请求体或远端原文的异常消息。

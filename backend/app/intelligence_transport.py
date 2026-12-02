@@ -68,16 +68,21 @@ async def send_http(method, url, headers=None, payload=None):
     remote = httpx.URL(url)
     proxies = getproxies()
     proxy = None if proxy_bypass(host) else proxies.get("https") or proxies.get("all")
-    destination = remote.copy_with(host=ip)
-    options = {"sni_hostname": host}
     service = "openai" if "Authorization" in (headers or {}) else "bark"
+    # 官方固定端点允许代理按域名建立 CONNECT 隧道，保留代理的域名分流和标准证书验证。
+    official_proxy = bool(proxy) and service == "openai" and url in (
+        credentials.DEFAULT["openai"] + "/models",
+        credentials.DEFAULT["openai"] + "/responses",
+    )
+    destination = remote if official_proxy else remote.copy_with(host=ip)
+    tls = proxy_tls(host) if proxy and not official_proxy else _TLS
     async with (
         outbound(service),
         asyncio.timeout(120),
         httpx.AsyncClient(
             proxy=proxy,
             trust_env=False,
-            verify=proxy_tls(host) if proxy else _TLS,
+            verify=tls,
             timeout=httpx.Timeout(120.0, connect=8),
             follow_redirects=False,
         ) as client,
@@ -94,7 +99,11 @@ async def send_http(method, url, headers=None, payload=None):
         if not allowed:
             raise Unsent("服务绑定已变化")
         async with client.stream(
-            method, destination, headers={**(headers or {}), "Host": host}, extensions=options, json=payload
+            method,
+            destination,
+            headers={**(headers or {}), "Host": host},
+            extensions={"sni_hostname": host},
+            json=payload,
         ) as response:
             buf = bytearray()
             async for chunk in response.aiter_bytes(32768):

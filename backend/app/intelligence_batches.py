@@ -59,6 +59,7 @@ def estimate(conn, request, stamp):
     if not bound or bound != cfg["verified_identity"] or not tiers:
         raise HTTPException(409, "请核验当前账户模型并确认有效费率")
     rows = candidates(conn, request)
+    health = ai.history(conn)
     total_in = total_out = upper = optimistic = 0
     names = []
     selected = []
@@ -72,7 +73,7 @@ def estimate(conn, request, stamp):
             ai.disagreement(materials),
             2,
             100,
-            {},
+            health,
             mode=cfg["mode"],
         )
         eligible = [tier for level in levels for tier in tiers if tier["tier"] == level]

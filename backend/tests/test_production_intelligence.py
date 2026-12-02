@@ -136,6 +136,33 @@ def make_batch(max_usd=0.5, ids=None):
     return created["id"]
 
 
+def test_preview_and_analysis_share_model_health_after_connection_failure(isolated, monkeypatch):
+    f.configure(monkeypatch, existing=True)
+    insert = """INSERT INTO api_usage
+        (work_key,model,tier,job_kind,created_at,status,error,estimated_micros,actual_micros)
+        VALUES(?,?,?,'event',?,?,?,?,0)"""
+    with db.write() as conn:
+        for tier, state, error in [(1, "retryable", "未能连接模型服务"), (2, "invalid", "无效响应")]:
+            for i in range(4):
+                conn.exec_driver_sql(
+                    insert, (f"old:{tier}:{i}", f"fixture-{tier}", tier, db.now(), state, error, 1)
+                )
+    choice = batches.Selection(event_ids=[1], max_usd=0.25)
+    assert batches.preview(choice)["model"] == "fixture-1"
+    batch = make_batch(0.25, [1])
+
+    async def okay(method, url, headers, payload):
+        assert payload["model"] == "fixture-1"
+        return f.model_response()
+
+    monkeypatch.setattr(transport, "send_http", okay)
+    assert f.run(api.process_analysis_only(1, batch, 1))["status"] == "success"
+    with db.read() as conn:
+        assert ai.history(conn)[1]["success_rate"] == 1
+        assert ai.history(conn)[2]["success_rate"] == 0
+        assert conn.exec_driver_sql("SELECT count(*) FROM api_usage WHERE status='retryable'").scalar() == 4
+
+
 def test_history_preview_limits_pause_resume_and_cancellation(isolated, monkeypatch):
     f.configure(monkeypatch, existing=True)
     batch = make_batch()
