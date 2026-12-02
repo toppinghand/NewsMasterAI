@@ -1,5 +1,32 @@
 # 独立安全与可靠性审查
 
+## 2026-12-02 第三方复核
+
+本轮基线为 `b019ddd`。检查范围包括 Git 全部本地引用及 reflog 的可达对象、项目日志和前端生产构建，以及采集、云端请求、浏览器入口、HTML 导出、账本和发件箱的代码。数据库变更与业务故障测试均在隔离目录进行。
+
+| 边界 | 本轮证据及结论 |
+| --- | --- |
+| 凭据与日志 | 检查了 10 个提交、145 个不同的 Git blob，以及项目日志和前端构建共 6 个文件。常见 OpenAI Token、带设备标识的 Bark URL、Bark 环境变量明文赋值三类特征的匹配数均为 0。历史中未发现跟踪的常用私有 dotenv 文件。项目根目录无 `.env`，测试进程未设置两项凭据及替代配置路径。特征扫描覆盖所列格式。[计数记录](audit-evidence/intel-credentials.json) |
+| 新闻与浏览器 | 查看了 `news_net.py` 的公网校验、逐跳解析、目标 IP 固定和 TLS 校验，以及后端 Host、同源写操作、CSP、React 文本输出和 HTML 导出转义。16 个既有隔离用例重新通过，覆盖公开地址、域名解析、重定向、Host/Origin、导出转义和恢复时暂停外发。测试客户端报告一条依赖弃用提示。[回归输出](audit-evidence/intel-boundaries.txt) |
+| 新闻输入与模型输出 | 新闻摘录置于独立数据字段，Responses 请求禁用工具和服务端存储。校验中文输出、来源编号、来源原文中的连续引文及事实类别，社区单方材料按传闻处理。可定位引文可以供读者核查，译文语义仍需人工判断。支付授权限定外发端点，前端仅获取凭据配置状态。[结构化输出规范](https://developers.openai.com/api/docs/guides/structured-outputs) |
+| 并发及共享额度 | 修前，24 个任务并发争抢手工余额时，其他应用新增支出未占用快照，错误放行 5 笔。修后可用 0.03 美元时仅放行 1 笔预留 0.02 美元的工作，余额 0.01 美元。旧快照保守计入外部支出，重新核对余额后更新基数。用例中的美元数均为模拟账本金额。[修前结果](audit-evidence/intel-before.txt) |
+| 模型回退 | HTTP 400、404、422 明确拒绝自动请求时，系统可在预算允许时改用已核验的较低级模型。同一事件版本无法重复结算或再发出兼容性已被拒绝的模型请求。401、403 和不明计费状态拦住后续自动尝试。真实账户可见的 ID、模型参数和实际单价仍需独立授权核验。[模型目录](https://developers.openai.com/api/reference/resources/models/methods/list/) [官方定价](https://developers.openai.com/api/docs/pricing) |
+| 通知故障 | 原文域名暂时解析失败发生在投递前，可有限重试。提交后发生总超时或网关返回 502、504 时保留待核对状态。测试通知单独计数。译文完成后可更新尚待投递的同一条提醒，保留已发历史。本轮 57 个智能模块用例通过。Bark 接收回执与 iPhone 显示是两个独立环节。[投递修前结果](audit-evidence/intel-outbox-before.txt) [最终回归](audit-evidence/intel-after.txt) [Bark 协议](https://github.com/Finb/bark-server/blob/master/docs/API_V2.md) |
+
+2026-12-02 09:54 北京时间，通过新进程从 IT之家公开 RSS 取得 60 条，以 09:51 发布的 Meta IRL 报道验证采集、持久化、事件处理与分析及通知适配器的连接。模拟账本金额为 0.00026 美元。真实 OpenAI 与 Bark 请求各 0 次，实际产生 API 费用 0 美元。手机运营商网络和 iPhone 锁屏显示均待实机验收。[本轮真实来源与适配器记录](audit-evidence/intel-public.json)
+
+### 可复验入口
+
+在项目根目录使用 PowerShell 执行以下命令。第一项使用专用测试适配器。第二项访问真实公共新闻源，并在进程内代替 OpenAI 与 Bark，选中的新闻随时间变化。第三项重新统计当前 Git 引用可达的对象、项目日志和构建产物中的凭据特征。
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q backend/tests/test_intelligence.py backend/tests/test_intelligence_review.py backend/tests/test_intelligence_acceptance.py
+.\.venv\Scripts\python.exe -m backend.tests.verify_intelligence_public
+.\.venv\Scripts\python.exe docs/audit-evidence/intel-check-history.py
+```
+
+## 2026-12-01 项目原有记录
+
 2026-12-01（北京时间）。审查覆盖 Windows 进程控制、启动与更新脚本、调度、追踪、简报、备份恢复，以及这些模块与外部分析、通知之间的交接。采用源代码交叉检查、临时 SQLite 数据库、无凭据的隔离服务和 Windows 临时文件验证。
 
 ## 发现、修复与复验

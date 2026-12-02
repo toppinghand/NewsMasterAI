@@ -1,0 +1,9 @@
+{
+  "timestamp": "2026-12-02T01:58:53+00:00",
+  "scope": "对现有档案做同事件、同摘要指纹且原摘要长度至少 68 的报道对专项核对。仅读取新闻字段。",
+  "events": 1241,
+  "articles": 1259,
+  "matched_articles": 6,
+  "examined_pairs": 3,
+  "conflicting_pairs": []
+}

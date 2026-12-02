@@ -1,0 +1,49 @@
+{
+  "utc": "2026-12-02T02:10:31.981868+00:00",
+  "snapshot": "newsmaster-20261202-095731-777d619f.sqlite3",
+  "inventory": {
+    "sources": {
+      "snapshot": 43,
+      "current": 47
+    },
+    "articles": {
+      "snapshot": 1259,
+      "current": 1282
+    },
+    "events": {
+      "snapshot": 1241,
+      "current": 1264
+    },
+    "digests": {
+      "snapshot": 3,
+      "current": 3
+    },
+    "tracking_rules": {
+      "snapshot": 0,
+      "current": 0
+    },
+    "api_usage": {
+      "snapshot": 0,
+      "current": 0
+    },
+    "notifications": {
+      "snapshot": 0,
+      "current": 0
+    }
+  },
+  "missing_preupgrade_ids": 0,
+  "old_article_url_changes": 0,
+  "old_app_settings_preserved": true,
+  "sqlite_quick_check": "ok",
+  "foreign_key_errors": 0,
+  "assets": [
+    "/assets/index-D7pqiCK0.js",
+    "/assets/index-CaTDsfP6.css"
+  ],
+  "query_openai_last_30_days": 70,
+  "detail_id": 1234,
+  "detail_title": "OpenAI 推出 GPT-6.2 Cyber 网络安全模型，词元使用效率更高",
+  "source_count": 47,
+  "models_enabled": false,
+  "notifications_enabled": false
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "kind": "morning",
+    "id": 4,
+    "slot": "2026-12-02-manual-064926ce364cc4e1",
+    "count": 15,
+    "first_source": "https://www.chinanews.com.cn/gn/2026/12-01/10740973.shtml",
+    "exports": [
+      "brief.md",
+      "brief.html",
+      "brief.eml",
+      "full.md",
+      "full.html",
+      "full.eml"
+    ]
+  },
+  {
+    "kind": "evening",
+    "id": 5,
+    "slot": "2026-12-02-manual-ea8251f8ec5fa89b",
+    "count": 15,
+    "first_source": "https://www.ithome.com/1/035/434.htm",
+    "exports": [
+      "brief.md",
+      "brief.html",
+      "brief.eml",
+      "full.md",
+      "full.html",
+      "full.eml"
+    ]
+  },
+  {
+    "kind": "weekly",
+    "id": 6,
+    "slot": "2026-12-02-manual-93a8229bd5c78151",
+    "count": 24,
+    "first_source": "https://www.chinanews.com.cn/gn/2026/12-01/10740973.shtml",
+    "exports": [
+      "brief.md",
+      "brief.html",
+      "brief.eml",
+      "full.md",
+      "full.html",
+      "full.eml"
+    ]
+  }
+]

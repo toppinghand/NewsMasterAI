@@ -1,0 +1,194 @@
+{
+  "started_utc": "2026-12-02T01:58:10.807205+00:00",
+  "test_host": "Windows PowerShell 5.1",
+  "loopback": "http://127.0.0.1:40668",
+  "private_working_copy": "D:\\PycharmProjects\\NewsMasterAI\\tmp\\independent-20261202\\baseline",
+  "data_directory": "D:\\PycharmProjects\\NewsMasterAI\\tmp\\independent-20261202\\baseline\\qa-install\\data",
+  "source_baseline": "b019ddd",
+  "scheduler_enabled": false,
+  "npm_offline": true,
+  "pip_no_index": true,
+  "steps": [
+    {
+      "command": "& '.\\start.ps1'",
+      "exit_code": 0,
+      "seconds": 5.911
+    },
+    {
+      "command": "& '.\\backup.ps1'",
+      "exit_code": 0,
+      "seconds": 2.159
+    },
+    {
+      "command": "& '.\\update.ps1' -Revision 'audit-upgrade-candidate'",
+      "exit_code": 0,
+      "seconds": 58.742
+    },
+    {
+      "command": "& '.\\restore.ps1' -BackupFile $env:NEWSMASTER_AUDIT_SNAPSHOT -Confirm:$false",
+      "exit_code": 1,
+      "seconds": 3.014,
+      "case": "invalid file rejected before stopping the service; PID and changed settings preserved"
+    },
+    {
+      "command": "& '.\\restore.ps1' -BackupFile $env:NEWSMASTER_AUDIT_SNAPSHOT -WhatIf",
+      "exit_code": 0,
+      "seconds": 0.496,
+      "case": "valid pre-upgrade snapshot dry run; service and settings unchanged"
+    },
+    {
+      "command": "& '.\\restore.ps1' -BackupFile $env:NEWSMASTER_AUDIT_SNAPSHOT -Confirm:$false",
+      "exit_code": 0,
+      "seconds": 15.38,
+      "case": "real pre-upgrade snapshot restored and a protective copy of the changed database created"
+    },
+    {
+      "command": "& '.\\install_autostart.ps1' -WhatIf",
+      "exit_code": 0,
+      "seconds": 0.582
+    },
+    {
+      "command": "& '.\\uninstall_autostart.ps1' -WhatIf",
+      "exit_code": 0,
+      "seconds": 2.906
+    },
+    {
+      "command": "& '.\\stop.ps1'",
+      "exit_code": 0,
+      "seconds": 3.023
+    }
+  ],
+  "isolated_old_commit": "c006522673bc4fb44f2ad112c3aecd1c52a2b51c",
+  "isolated_candidate": "c6d9414dc4639f2a2bd34f789dd9c9e68a15d2ec",
+  "candidate_changed_sha256": {
+    "backend/app/briefings.py": "a2b0f49508bb59f0b6d31abee6249fe62d21b11bdaa8f700af4e4d3ba0d9df3c",
+    "backend/app/intelligence.py": "4601c6eb57c256f47f1037b81dd1fccba4925b77e3b500743d875940e29f8561",
+    "backend/app/intelligence_ai.py": "b34aa471ae358f5ca9f86b02f94f819c56f547be8e16d07c1d084152b765fa35",
+    "backend/app/intelligence_notifications.py": "1a79a615a50cca24bb1a9846b7a3af130e6ec95438bae58c7c9ca053debef747",
+    "backend/app/intelligence_store.py": "bd5c4bdf2581cab7b204b072d9ed0e735144eb3027fecdc2e07fdae61024481c",
+    "backend/app/intelligence_transport.py": "1372684d660dc06c69043e0b8b4f6180e4d7c22292559354ac20c5628249c93b",
+    "backend/app/maintenance.py": "3b1b45a2a8efdf001dbb4dd0e5dee25637ebf1fdec5a6ab63f67339249379bcb",
+    "backend/app/news.py": "721f021126abf61f507760ec35f57a8aa89f24267db2fc47baf02a0d8b67c2b0",
+    "backend/app/news_catalog.py": "05f9b19ab588eff3b2e1a2413b911f6468b24ac388ca590761a97dffa371291a",
+    "backend/app/news_collect.py": "dfb3fca85c9e41d5067168e5dd4f85abc7f47f13afe88eb2cfdca777de7d7399",
+    "backend/app/news_language.py": "f7f18fdb40a9a0901fbf870ff38620d540a3faff5fef34bbcb9581b9879eb844",
+    "backend/app/news_parse.py": "8d33d755ce2bdcc9776fc3f5248a5755e21c9f8384831dab2f64d6748d752816",
+    "backend/app/news_press.py": "3bd04647dd258098939c592e9ea4decf7c0a174156e93190e81944425b22d093",
+    "backend/app/news_store.py": "eada914bc641536fc6789416230fd56d63f9c3c3d19110638925b6f897bca426",
+    "backend/app/scheduler.py": "65c0fb53764f6033e25832bf14f54424a8d888713d42d17411b3f433794fc620",
+    "backend/app/workspace.py": "31c63f91b285b40d82c9877ed1feb206f312aab676b5c0ed7ac337b109b603e9",
+    "backend/tests/verify_intelligence_public.py": "4a6ec1018b008a10e48d66bfd9cfaf7570fdd1f4517b7a30360dd5936a13419b",
+    "frontend/src/main.tsx": "f308ec0ff8047b0956608cdfe68120145c878d215f589e022b0eb7b6a5638008",
+    "frontend/src/manage.tsx": "8b3ece9c30e5ce691b77234dc7011a09a3cde617e4328b0bf1a685a47625ee48",
+    "frontend/src/paid.tsx": "7ce55439ee86f2a669103da9346f8edfebc1cec194a876e11da92a875ca78148",
+    "frontend/src/reader.tsx": "63fc9b10707fec83f4aff5f27ffca97dc771d7b3d2588b8af2d5801de5f419df",
+    "frontend/src/shared.tsx": "65253957fa92baf14f6a5eb6aa943855d53d542249d78a33917a8c33c5c72725",
+    "frontend/src/style.css": "e479679f507baa713f071d646037abb3380ca1183fb552ded0d81c1b01ba2c27",
+    "scripts/browser_qa.py": "a64f4675ceaca19f00344277f2251e4a2196bf65f3117cdfc0ca65fce7524129",
+    "scripts/lifecycle_qa.py": "ea820a24d625309ed41714b8817959d8741424ee2a5f0a52cb72b5febe13ada8",
+    "scripts/verify_sources.py": "96b02cee76459528571e57ee7bc130b0014d5e515290c3ad6969ff8949e35813"
+  },
+  "before_upgrade": {
+    "supervisor": 89168,
+    "worker": 108812,
+    "settings": [
+      "pre-upgrade-upgrade-audit-1011941493"
+    ],
+    "rules": [
+      [
+        1,
+        "upgrade-audit-1011941493"
+      ]
+    ],
+    "models_enabled": false,
+    "bark_enabled": false,
+    "available_usd": 1.0
+  },
+  "preupgrade_snapshot": "newsmaster-20261202-095822-fec8e275.sqlite3",
+  "update_snapshot": "newsmaster-20261202-095828-ef55cc0f.sqlite3",
+  "after_upgrade": {
+    "supervisor": 110660,
+    "worker": 110780,
+    "settings": [
+      "pre-upgrade-upgrade-audit-1011941493"
+    ],
+    "rules": [
+      [
+        1,
+        "upgrade-audit-1011941493"
+      ]
+    ],
+    "models_enabled": false,
+    "bark_enabled": false,
+    "available_usd": 0.0
+  },
+  "pre_restore_protection": "newsmaster-20261202-095936-4748fb9e.sqlite3",
+  "after_restore": {
+    "supervisor": 28840,
+    "worker": 95656,
+    "settings": [
+      "pre-upgrade-upgrade-audit-1011941493"
+    ],
+    "rules": [
+      [
+        1,
+        "upgrade-audit-1011941493"
+      ]
+    ],
+    "models_enabled": false,
+    "bark_enabled": false,
+    "available_usd": 0.0
+  },
+  "verified_integrity_and_zero_external_ledger_and_notifications_in_snapshots": 3,
+  "result": "passed",
+  "final_state": {
+    "app": "NewsMasterAI",
+    "running": false,
+    "ready": false,
+    "address": "http://127.0.0.1:40668"
+  },
+  "elapsed_seconds": 103.917,
+  "snapshot_checks": {
+    "old_snapshot": {
+      "bytes": 253952,
+      "quick_check": "ok",
+      "foreign_key_error_count": 0,
+      "rules": [
+        "upgrade-audit-1011941493"
+      ],
+      "blocked_topics": [
+        "pre-upgrade-upgrade-audit-1011941493"
+      ],
+      "api_usage_rows": 0,
+      "notification_rows": 0
+    },
+    "update_protection": {
+      "bytes": 253952,
+      "quick_check": "ok",
+      "foreign_key_error_count": 0,
+      "rules": [
+        "upgrade-audit-1011941493"
+      ],
+      "blocked_topics": [
+        "pre-upgrade-upgrade-audit-1011941493"
+      ],
+      "api_usage_rows": 0,
+      "notification_rows": 0
+    },
+    "restore_protection": {
+      "bytes": 253952,
+      "quick_check": "ok",
+      "foreign_key_error_count": 0,
+      "rules": [
+        "changed-after-backup"
+      ],
+      "blocked_topics": [
+        "changed-after-backup"
+      ],
+      "api_usage_rows": 0,
+      "notification_rows": 0
+    }
+  },
+  "windows_powershell_version": "5.1.26100.9818",
+  "publication_scope": "Local fast-forward candidate built from the working tree files listed by SHA-256. No external Git remote or system-level task registration."
+}

@@ -54,6 +54,7 @@ Set-Location D:\PycharmProjects\NewsMasterAI
 
 ## 文档
 
+- [2026-12-02 独立验收与使用建议](docs/FINAL_ACCEPTANCE.md) 汇总本轮缺陷修复、真实采集、费用与通知的验证边界、Windows 运行结果及页面前后对照。[逐项验收](docs/ACCEPTANCE_MATRIX.md) · [回归与复验命令](docs/REGRESSION_REPORT.md)
 - [实测交付报告](docs/DELIVERY.md) 汇总来源、采集量、测试、开销和未验收项。
 - [架构与数据库](docs/ARCHITECTURE.md) 和 [Windows 运维手册](docs/WINDOWS.md) 说明服务、备份、迁移、更新和卸载。
 - [新闻源报告](docs/SOURCES.md)、[真实界面截图](docs/screenshots/home.png)、[界面设计](docs/DESIGN.md)。

@@ -1,0 +1,304 @@
+{
+  "scope": "人工设计的固定验收样本；部分样本针对已发现的缺陷。不能估计全站准确率。",
+  "common_summary": "Find out what changed in this announcement and read more from our technology coverage of this company.",
+  "event_pairs": [
+    [
+      "OpenAI launches GPT-8",
+      "OpenAI 发布 GPT-8",
+      true,
+      ""
+    ],
+    [
+      "Google unveils Gemini 3.2 Pro in India",
+      "谷歌在印度推出 Gemini 3.2 Pro",
+      true,
+      ""
+    ],
+    [
+      "Kim Jong Un meets Xi Jinping for talks",
+      "习近平同金正恩会谈",
+      true,
+      ""
+    ],
+    [
+      "Mars rover sends first image from ancient river basin",
+      "First image from ancient river basin sent by Mars rover",
+      true,
+      ""
+    ],
+    [
+      "Fed cuts rates by 25 bps",
+      "美联储降息25个基点",
+      true,
+      ""
+    ],
+    [
+      "Brazil floods close airport in Porto Alegre",
+      "Enchentes em Porto Alegre fecham aeroporto",
+      true,
+      ""
+    ],
+    [
+      "OpenAI launches GPT-8",
+      "OpenAI launches Sora 3",
+      false,
+      "Find out what changed in this announcement and read more from our technology coverage of this company."
+    ],
+    [
+      "Google unveils Gemini 3.2 Pro",
+      "Google unveils Gemini 3.2 Flash",
+      false,
+      "Find out what changed in this announcement and read more from our technology coverage of this company."
+    ],
+    [
+      "OpenAI launches GPT-8",
+      "OpenAI launches GPT-9",
+      false,
+      ""
+    ],
+    [
+      "Fed cuts interest rates",
+      "Fed raises interest rates",
+      false,
+      ""
+    ],
+    [
+      "OpenAI raises prices for GPT-8",
+      "OpenAI releases GPT-8",
+      false,
+      ""
+    ],
+    [
+      "Earthquake strikes northern Japan",
+      "Energy prices rise in Europe",
+      false,
+      ""
+    ]
+  ],
+  "additional_city_pairs": [
+    [
+      "Landslides close port in Itajaí",
+      "Deslizamentos fecham porto em Itajaí",
+      true,
+      ""
+    ],
+    [
+      "Bridge in Niterói reopens after floods",
+      "Ponte reabre em Niterói após enchentes",
+      true,
+      ""
+    ],
+    [
+      "Floods close airport in Joinville",
+      "Enchentes em Blumenau fecham aeroporto",
+      false,
+      ""
+    ],
+    [
+      "Floods close airport in Joinville",
+      "Aeroporto reabre em Joinville após enchentes",
+      false,
+      ""
+    ],
+    [
+      "Earthquakes close bridge in Angra dos Reis",
+      "Enchentes em Angra dos Reis fecham ponte",
+      false,
+      ""
+    ],
+    [
+      "Landslides close port in Paranaguá",
+      "Deslizamentos em Paranaguá fecham aeroporto",
+      false,
+      ""
+    ],
+    [
+      "Floods close airport in Belém",
+      "Enchentes ameaçam fechar aeroporto em Belém",
+      false,
+      ""
+    ],
+    [
+      "Floods close terminal A in Maceió",
+      "Enchentes em Maceió fecham terminal B",
+      false,
+      ""
+    ]
+  ],
+  "topic_cases": [
+    [
+      "Google launches Gemini 3.5 Pro",
+      "AI人工智能",
+      "模型发布"
+    ],
+    [
+      "Meta releases Llama 5 model",
+      "AI人工智能",
+      "模型发布"
+    ],
+    [
+      "xAI cuts Grok API prices",
+      "AI人工智能",
+      "价格与额度"
+    ],
+    [
+      "OpenAI doubles usage limits",
+      "AI人工智能",
+      "价格与额度"
+    ],
+    [
+      "OpenAI releases GPT-8",
+      "AI人工智能",
+      "模型发布"
+    ],
+    [
+      "Qwen Code · v0.29.2",
+      "AI人工智能",
+      "开发工具"
+    ],
+    [
+      "Gemini crypto exchange reports trading volumes",
+      "数字货币",
+      ""
+    ],
+    [
+      "Zoo welcomes a baby llama",
+      "全球科技",
+      ""
+    ]
+  ],
+  "before": {
+    "observed": {
+      "cluster": [
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false
+      ],
+      "transfer": [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "topic": [
+        [
+          "全球科技",
+          ""
+        ],
+        [
+          "全球科技",
+          ""
+        ],
+        [
+          "AI人工智能",
+          "公司动态"
+        ],
+        [
+          "AI人工智能",
+          "公司动态"
+        ],
+        [
+          "AI人工智能",
+          "公司动态"
+        ],
+        [
+          "AI人工智能",
+          "公司动态"
+        ],
+        [
+          "数字货币",
+          ""
+        ],
+        [
+          "全球科技",
+          ""
+        ]
+      ]
+    },
+    "correct": {
+      "cluster": 8,
+      "transfer": 6,
+      "topic": 2
+    }
+  },
+  "after": {
+    "observed": {
+      "cluster": [
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "transfer": [
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      "topic": [
+        [
+          "AI人工智能",
+          "模型发布"
+        ],
+        [
+          "AI人工智能",
+          "模型发布"
+        ],
+        [
+          "AI人工智能",
+          "价格与额度"
+        ],
+        [
+          "AI人工智能",
+          "价格与额度"
+        ],
+        [
+          "AI人工智能",
+          "模型发布"
+        ],
+        [
+          "AI人工智能",
+          "开发工具"
+        ],
+        [
+          "数字货币",
+          ""
+        ],
+        [
+          "全球科技",
+          ""
+        ]
+      ]
+    },
+    "correct": {
+      "cluster": 12,
+      "transfer": 8,
+      "topic": 8
+    }
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "checked_at": "2026-12-02T02:09:12+00:00",
+  "method": "对两次已封存的真实公开采集批次逐篇读取标题及发布时间，仅计算新规则的明确特征和24小时候选，不根据零命中推断真实准确率。两批有重叠。",
+  "batches": [
+    {
+      "batch": "live-audit",
+      "articles": 967,
+      "eligible_count": 0,
+      "eligible_titles": [],
+      "same_signal_pairs_in_24h": []
+    },
+    {
+      "batch": "release-audit",
+      "articles": 975,
+      "eligible_count": 0,
+      "eligible_titles": [],
+      "same_signal_pairs_in_24h": []
+    }
+  ]
+}

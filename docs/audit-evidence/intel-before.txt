@@ -1,0 +1,41 @@
+FFFFFFF...                                                               [100%]
+================================== FAILURES ===================================
+E   assert 5 == 1
+     +  where 5 = sum([True, False, True, False, False, False, ...])
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:33: assert 5 == 1
+E   assert 1.0 == 0
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:45: assert 1.0 == 0
+E   AssertionError: assert ['retry'] == ['uncertain']
+
+      At index 0 diff: 'retry' != 'uncertain'
+      Use -v to get more diff
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:59: AssertionError: assert ['retry'] == ['uncertain']
+E   AssertionError: assert ['failed'] == ['retry']
+
+      At index 0 diff: 'failed' != 'retry'
+      Use -v to get more diff
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:82: AssertionError: assert ['failed'] == ['retry']
+E   AssertionError: assert 'rejected' == 'success'
+
+      - success
+      + rejected
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:101: AssertionError: assert 'rejected' == 'success'
+E   AssertionError: assert 'rejected' == 'success'
+
+      - success
+      + rejected
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:101: AssertionError: assert 'rejected' == 'success'
+E   AssertionError: assert 'rejected' == 'success'
+
+      - success
+      + rejected
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:101: AssertionError: assert 'rejected' == 'success'
+=========================== short test summary info ===========================
+FAILED backend/tests/test_intelligence_acceptance.py::test_shared_spend_after_balance_snapshot_limits_concurrent_reservations
+FAILED backend/tests/test_intelligence_acceptance.py::test_old_balance_without_external_baseline_stays_conservative
+FAILED backend/tests/test_intelligence_acceptance.py::test_bark_total_timeout_after_dispatch_is_not_replayed
+FAILED backend/tests/test_intelligence_acceptance.py::test_bark_public_link_dns_recovers_before_dispatch
+FAILED backend/tests/test_intelligence_acceptance.py::test_unbilled_model_incompatibility_falls_back_once[400]
+FAILED backend/tests/test_intelligence_acceptance.py::test_unbilled_model_incompatibility_falls_back_once[404]
+FAILED backend/tests/test_intelligence_acceptance.py::test_unbilled_model_incompatibility_falls_back_once[422]
+7 failed, 3 passed in 2.67s

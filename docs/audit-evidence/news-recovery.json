@@ -1,0 +1,123 @@
+{
+  "started": "2026-12-02T01:58:33+00:00",
+  "finished": "2026-12-02T01:58:37+00:00",
+  "method": "修后持久隔离库复查。故障源仅按正常退避到期采集，三条先前成功源手动核对增量和条件请求。",
+  "articles_before": 975,
+  "articles_after": 975,
+  "results": [
+    {
+      "id": 2,
+      "name": "BBC World",
+      "first_status": "failed",
+      "force": false,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "ConnectError：连接、代理或 TLS 验证失败",
+      "retry_at": "2026-12-02T02:08:37+00:00"
+    },
+    {
+      "id": 19,
+      "name": "Hugging Face",
+      "first_status": "failed",
+      "force": false,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "backoff",
+      "retry_at": "2026-12-02T02:01:54+00:00",
+      "error": "连接或读取超时"
+    },
+    {
+      "id": 27,
+      "name": "Hacker News",
+      "first_status": "failed",
+      "force": false,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "backoff",
+      "retry_at": "2026-12-02T02:01:59+00:00",
+      "error": "连接或读取超时"
+    },
+    {
+      "id": 28,
+      "name": "Reddit · 本地大模型",
+      "first_status": "failed",
+      "force": false,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "backoff",
+      "retry_at": "2026-12-02T02:06:54+00:00",
+      "error": "HTTP 404"
+    },
+    {
+      "id": 31,
+      "name": "GDELT · 全球治理",
+      "first_status": "failed",
+      "force": false,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "backoff",
+      "retry_at": "2026-12-02T02:07:03+00:00",
+      "error": "连接或读取超时"
+    },
+    {
+      "id": 33,
+      "name": "Al Jazeera · 全球",
+      "first_status": "failed",
+      "force": false,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "backoff",
+      "retry_at": "2026-12-02T02:07:03+00:00",
+      "error": "ConnectError：连接、代理或 TLS 验证失败"
+    },
+    {
+      "id": 34,
+      "name": "CNA · 亚洲",
+      "first_status": "failed",
+      "force": false,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "backoff",
+      "retry_at": "2026-12-02T02:07:07+00:00",
+      "error": "连接或读取超时"
+    },
+    {
+      "id": 10,
+      "name": "美联储 · 新闻稿",
+      "first_status": "ok",
+      "force": true,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "unchanged"
+    },
+    {
+      "id": 44,
+      "name": "DeepSeek · API 更新日志",
+      "first_status": "ok",
+      "force": true,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "unchanged"
+    },
+    {
+      "id": 46,
+      "name": "GitHub · Kimi Code",
+      "first_status": "ok",
+      "force": true,
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "unchanged"
+    }
+  ]
+}

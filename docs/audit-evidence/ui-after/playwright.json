@@ -1,0 +1,105 @@
+{
+  "stats": {
+    "startTime": "2026-12-02T02:00:32.426Z",
+    "duration": 25222.837,
+    "expected": 15,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "file": "desk.spec.ts",
+      "name": "搜索、收藏、标签、历史、原文和时间线",
+      "status": "passed",
+      "duration_ms": 2198
+    },
+    {
+      "file": "desk.spec.ts",
+      "name": "追踪规则创建、匹配、暂停、删除均持久化",
+      "status": "passed",
+      "duration_ms": 1488
+    },
+    {
+      "file": "desk.spec.ts",
+      "name": "预算校验、其他应用费用和余额回读",
+      "status": "passed",
+      "duration_ms": 1087
+    },
+    {
+      "file": "desk.spec.ts",
+      "name": "模型与通知缺少设备凭据时清楚反馈",
+      "status": "passed",
+      "duration_ms": 1354
+    },
+    {
+      "file": "desk.spec.ts",
+      "name": "简报生成、简要与完整导出",
+      "status": "passed",
+      "duration_ms": 1230
+    },
+    {
+      "file": "desk.spec.ts",
+      "name": "数据备份、日志、索引优化与保留预览",
+      "status": "passed",
+      "duration_ms": 1538
+    },
+    {
+      "file": "desk.spec.ts",
+      "name": "网络异常、重试、空结果和主题持久化",
+      "status": "passed",
+      "duration_ms": 1451
+    },
+    {
+      "file": "desk.spec.ts",
+      "name": "移动端管理菜单、主题与键盘返回焦点",
+      "status": "passed",
+      "duration_ms": 1566
+    },
+    {
+      "file": "evidence.spec.ts",
+      "name": "最新分析与旧版观点分开展示，日期级证据不补造分钟",
+      "status": "passed",
+      "duration_ms": 927
+    },
+    {
+      "file": "evidence.spec.ts",
+      "name": "真实模型测试必须经单次确认，取消不会请求模型",
+      "status": "passed",
+      "duration_ms": 1231
+    },
+    {
+      "file": "independent.spec.ts",
+      "name": "手机可见可信度，可从近月搜索直接准备追踪规则",
+      "status": "passed",
+      "duration_ms": 1374
+    },
+    {
+      "file": "independent.spec.ts",
+      "name": "首页近期无更新可识别出历史焦点",
+      "status": "passed",
+      "duration_ms": 763
+    },
+    {
+      "file": "independent.spec.ts",
+      "name": "同额余额仅在主动重新核对后更新账本基数",
+      "status": "passed",
+      "duration_ms": 1259
+    },
+    {
+      "file": "independent.spec.ts",
+      "name": "Bark 接收回执和等待重试在历史中使用不同文案",
+      "status": "passed",
+      "duration_ms": 799
+    },
+    {
+      "file": "tracking-versions.spec.ts",
+      "name": "同一事件两个追踪版本保留各自标题、时间、来源及时间线链接",
+      "status": "passed",
+      "duration_ms": 1025
+    }
+  ],
+  "database": "合成新闻的独立浏览器测试数据库",
+  "external_charges": 0,
+  "external_pushes": 0
+}

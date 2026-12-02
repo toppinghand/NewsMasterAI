@@ -1,0 +1,28 @@
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+E   AssertionError: assert ['retry'] == ['uncertain']
+
+      At index 0 diff: 'retry' != 'uncertain'
+      Use -v to get more diff
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:134: AssertionError: assert ['retry'] == ['uncertain']
+E   AssertionError: assert ['retry'] == ['uncertain']
+
+      At index 0 diff: 'retry' != 'uncertain'
+      Use -v to get more diff
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:134: AssertionError: assert ['retry'] == ['uncertain']
+E   AssertionError: assert [] == ['sent']
+
+      Right contains one more item: 'sent'
+      Use -v to get more diff
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:148: AssertionError: assert [] == ['sent']
+E   AssertionError: assert ('[S] An official release' == '[S] 测试公告'
+
+      - [S] 测试公告
+      + [S] An official release)
+D:\PycharmProjects\NewsMasterAI\backend\tests\test_intelligence_acceptance.py:160: AssertionError: assert ('[S] An official release' == '[S] 测试公告'
+=========================== short test summary info ===========================
+FAILED backend/tests/test_intelligence_acceptance.py::test_bark_inconclusive_gateway_response_is_held[502]
+FAILED backend/tests/test_intelligence_acceptance.py::test_bark_inconclusive_gateway_response_is_held[504]
+FAILED backend/tests/test_intelligence_acceptance.py::test_manual_push_does_not_consume_automatic_news_quota
+FAILED backend/tests/test_intelligence_acceptance.py::test_completed_translation_updates_unsent_alert_only
+4 failed, 10 deselected in 1.63s

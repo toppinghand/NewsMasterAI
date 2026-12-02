@@ -1,0 +1,18 @@
+{
+  "at": "2026-12-02T01:54:49+00:00",
+  "source": "IT之家",
+  "feed_items": 60,
+  "title": "Meta 拟推线下社交应用 IRL，主打本地活动发现与好友邀约",
+  "published_at": "2026-12-02T01:51:46+00:00",
+  "url": "https://www.ithome.com/1/035/437.htm",
+  "model_adapter": "fixture-public",
+  "mock_ledger_usd": 0.00026,
+  "adapter_calls": [
+    "models",
+    "responses",
+    "push"
+  ],
+  "real_openai_calls": 0,
+  "real_bark_calls": 0,
+  "actual_usd": 0
+}
