@@ -5,7 +5,7 @@ from decimal import Decimal, ROUND_CEILING
 import json
 from zoneinfo import ZoneInfo
 
-from . import db
+from . import db, credentials, intelligence_catalog as catalog, metrics
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 OPENAI_BASE = "https://api.openai.com/v1"
@@ -24,34 +24,52 @@ def micros(dollars):
     return int((Decimal(str(dollars)) * SCALE).to_integral_value(rounding=ROUND_CEILING))
 
 
-def price(tokens_in, cached, tokens_out, tier):
+def price(tokens_in, cached, tokens_out, tier, written=0):
     # $/百万 tokens 恰好等于每 token 的百万分之一美元。
-    parts = ((tokens_in - cached, "input_price"), (cached, "cached_price"), (tokens_out, "output_price"))
+    parts = (
+        (tokens_in - cached - written, "input_price"),
+        (cached, "cached_price"),
+        (tokens_out, "output_price"),
+    )
     amount = sum(Decimal(n) * Decimal(str(tier[field])) for n, field in parts)
+    amount += Decimal(written) * Decimal(str(tier.get("cache_write_price") or tier["input_price"]))
     return int(amount.to_integral_value(rounding=ROUND_CEILING))
 
 
 def defaults():
-    first = local_today().replace(day=1)
-    next_month = (first + timedelta(days=32)).replace(day=1)
+    first = local_today()
+    next_month = first + timedelta(days=30)
     return {
         "budget": {
             "cycle_start": first.isoformat(),
             "cycle_end": next_month.isoformat(),
             "limit_usd": 100,
             "regular_usd": 65,
-            "reserve_usd": 25,
+            "reserve_usd": 30,
             "buffer_usd": 5,
             "external_spent_usd": 0,
             "manual_remaining_usd": None,
             "manual_spent_baseline": 0,
             "manual_external_baseline": 0,
+            "manual_account_identity": "",
+            "last_reconciled_at": None,
+            "platform_spent_usd": None,
+            "platform_local_baseline": 0,
+            "platform_external_baseline": 0,
+            "platform_checked_at": None,
+            "first_enabled_day": None,
+            "provider_blocked_at": None,
+            "test_carry_micros": 0,
         },
         "models": {
             "enabled": False,
             "base_url": OPENAI_BASE,
             "verified_models": [],
             "verified_at": None,
+            "verified_identity": "",
+            "mode": "balanced",
+            "article_watermark": None,
+            "digest_watermark": None,
             "tiers": [
                 {
                     "tier": i,
@@ -62,6 +80,13 @@ def defaults():
                     "max_output_tokens": output,
                     "daily_limit": limit,
                     "reasoning": "",
+                    "max_input_tokens": 12000,
+                    "timeout_seconds": 60,
+                    "retries": 2,
+                    "concurrency": 4,
+                    "allow_fallback": True,
+                    "cache_write_price": None,
+                    "price_checked_at": None,
                 }
                 for i, output, limit in ((1, 600, 1000), (2, 1000, 50), (3, 1800, 5))
             ],
@@ -74,6 +99,8 @@ def defaults():
             "daily_limit": 8,
             "s_score": 85,
             "a_score": 72,
+            "a_mode": "immediate",
+            "enabled_identity": "",
         },
     }
 
@@ -102,17 +129,71 @@ def init():
             sent_at TEXT, error TEXT NOT NULL DEFAULT '', claimed_at TEXT)""",
         "CREATE INDEX IF NOT EXISTS notifications_due ON notifications(status,next_at)",
         "CREATE TABLE IF NOT EXISTS intelligence_audit(id INTEGER PRIMARY KEY, section TEXT, created_at TEXT, fields TEXT)",
+        """CREATE TABLE IF NOT EXISTS billing_cycles(cycle_start TEXT,cycle_end TEXT,limit_usd REAL,
+            PRIMARY KEY(cycle_start,cycle_end))""",
+        "CREATE TABLE IF NOT EXISTS activation_versions(event_id INTEGER PRIMARY KEY,revision INTEGER NOT NULL)",
+        """CREATE TABLE IF NOT EXISTS analysis_batches(id INTEGER PRIMARY KEY,token TEXT NOT NULL UNIQUE,
+            state TEXT NOT NULL,max_micros INTEGER NOT NULL,notify INTEGER NOT NULL,created_at TEXT NOT NULL,
+            credential_id TEXT NOT NULL)""",
+        """CREATE TABLE IF NOT EXISTS analysis_members(batch_id INTEGER,event_id INTEGER,revision INTEGER,
+            state TEXT NOT NULL DEFAULT 'pending', PRIMARY KEY(batch_id,event_id))""",
+        """CREATE TABLE IF NOT EXISTS budget_alerts(id INTEGER PRIMARY KEY,day TEXT NOT NULL,
+            reason TEXT NOT NULL,created_at TEXT NOT NULL,body TEXT NOT NULL,UNIQUE(day,reason))""",
+        """CREATE TABLE IF NOT EXISTS model_trials(credential_id TEXT,model TEXT,reasoning TEXT,
+            verified_at TEXT,provenance TEXT NOT NULL, PRIMARY KEY(credential_id,model,reasoning))""",
     ]
     with db.write() as conn:
         for sql in tables:
             conn.exec_driver_sql(sql)
         columns = {row[1] for row in conn.exec_driver_sql("PRAGMA table_info(api_usage)")}
+        if "profile" not in {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(analysis_batches)")}:
+            conn.exec_driver_sql("ALTER TABLE analysis_batches ADD COLUMN profile TEXT NOT NULL DEFAULT ''")
         if "retry_at" not in columns:
             conn.exec_driver_sql("ALTER TABLE api_usage ADD COLUMN retry_at TEXT")
+        for field in ("batch_id", "cache_write_tokens", "elapsed_ms"):
+            if field not in columns:
+                conn.exec_driver_sql(f"ALTER TABLE api_usage ADD COLUMN {field} INTEGER")
+        if "provenance" not in columns:
+            conn.exec_driver_sql("ALTER TABLE api_usage ADD COLUMN provenance TEXT NOT NULL DEFAULT 'legacy'")
+        notice_columns = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(notifications)")}
+        if "device_confirmed_at" not in notice_columns:
+            conn.exec_driver_sql("ALTER TABLE notifications ADD COLUMN device_confirmed_at TEXT")
+        for field in ("dispatch_identity", "requested_at"):
+            if field not in notice_columns:
+                conn.exec_driver_sql(f"ALTER TABLE notifications ADD COLUMN {field} TEXT")
+        if "provenance" not in {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(ai_analyses)")}:
+            conn.exec_driver_sql(
+                "ALTER TABLE ai_analyses ADD COLUMN provenance TEXT NOT NULL DEFAULT 'legacy'"
+            )
         for name, obj in defaults().items():
             conn.exec_driver_sql(
                 "INSERT OR IGNORE INTO intelligence_settings VALUES (?,?)", (name, json.dumps(obj))
             )
+        # Older installations lack credential-bound authorization. Keep settings, revoke old grants.
+        for section, field in (("models", "verified_identity"), ("notifications", "enabled_identity")):
+            old = json.loads(
+                conn.exec_driver_sql(
+                    "SELECT value FROM intelligence_settings WHERE name=?", (section,)
+                ).scalar_one()
+            )
+            if field not in old:
+                old.update(enabled=False)
+                if section == "models":
+                    old.update(verified_models=[], verified_at=None)
+                else:
+                    conn.exec_driver_sql(
+                        "UPDATE notifications SET status='cancelled' WHERE status IN ('queued','retry')"
+                    )
+                old[field] = ""
+                save(conn, section, old, ["migrated_authorization"])
+        cfg = settings(conn, "budget")
+        unedited = not conn.exec_driver_sql(
+            "SELECT 1 FROM intelligence_audit WHERE section='budget' LIMIT 1"
+        ).first()
+        if unedited and cfg["reserve_usd"] == 25 and cfg["regular_usd"] == 65 and cfg["limit_usd"] == 100:
+            cfg["reserve_usd"] = 30
+            save(conn, "budget", cfg, ["reserve_usd"])
+        record_cycle(conn, cfg)
         # 进程在请求发送后中止时无法确定计费/送达，保留估算，避免重复。
         cutoff = (datetime.now(timezone.utc) - timedelta(minutes=3)).isoformat(timespec="seconds")
         conn.exec_driver_sql(
@@ -126,8 +207,20 @@ def init():
 
 
 def settings(conn, name):
-    return json.loads(
+    stored = json.loads(
         conn.exec_driver_sql("SELECT value FROM intelligence_settings WHERE name=?", (name,)).scalar_one()
+    )
+    default = defaults()[name]
+    if name == "models":
+        templates = {t["tier"]: t for t in default["tiers"]}
+        stored["tiers"] = [templates[t["tier"]] | t for t in stored["tiers"]]
+    return default | stored
+
+
+def record_cycle(conn, cfg):
+    conn.exec_driver_sql(
+        "INSERT OR REPLACE INTO billing_cycles VALUES(?,?,?)",
+        (cfg["cycle_start"], cfg["cycle_end"], cfg["limit_usd"]),
     )
 
 
@@ -137,6 +230,15 @@ def save(conn, name, obj, fields):
         "INSERT INTO intelligence_audit(section,created_at,fields) VALUES(?,?,?)",
         (name, db.now(), ",".join(sorted(fields))),
     )
+
+
+def test_usage(conn) -> int:
+    """历次模型验收已结算或仍待核对的总额，含从备份外结转的微美元。"""
+    local = conn.exec_driver_sql(
+        """SELECT COALESCE(SUM(COALESCE(actual_micros,estimated_micros)),0)
+           FROM api_usage WHERE job_kind='test'"""
+    ).scalar_one()
+    return settings(conn, "budget")["test_carry_micros"] + local
 
 
 def snapshot(conn, cfg=None):
@@ -150,9 +252,9 @@ def snapshot(conn, cfg=None):
         """
       SELECT COALESCE(SUM(COALESCE(actual_micros,0)),0) spent,
         COALESCE(SUM(CASE WHEN status IN ('reserved','uncertain') THEN estimated_micros ELSE 0 END),0) held,
-        COALESCE(SUM(CASE WHEN tier<3 AND job_kind='event' THEN
+        COALESCE(SUM(CASE WHEN tier<3 AND job_kind IN ('event','history') THEN
           COALESCE(actual_micros,CASE WHEN status IN ('reserved','uncertain') THEN estimated_micros ELSE 0 END) ELSE 0 END),0) normal_spend,
-        COALESCE(SUM(CASE WHEN created_at>=? AND tier<3 AND job_kind='event' THEN
+        COALESCE(SUM(CASE WHEN created_at>=? AND tier<3 AND job_kind IN ('event','history') THEN
           COALESCE(actual_micros,CASE WHEN status IN ('reserved','uncertain') THEN estimated_micros ELSE 0 END) ELSE 0 END),0) today_normal
       FROM api_usage WHERE created_at>=? AND created_at<?""",
         (today_utc, *bounds),
@@ -171,6 +273,33 @@ def snapshot(conn, cfg=None):
         )
         available = max(0, min(available, micros(cfg["manual_remaining_usd"]) - buffer - after_snapshot))
     active = start <= today < end
+    reconciled = cfg.get("last_reconciled_at")
+    confirmed = bool(
+        reconciled
+        and cfg["manual_remaining_usd"] is not None
+        and not cfg.get("provider_blocked_at")
+        and cfg.get("manual_account_identity", "") == credentials.identity("openai")
+    )
+    stale = confirmed and datetime.now(timezone.utc) - datetime.fromisoformat(reconciled) > timedelta(days=7)
+    if not confirmed:
+        available = 0
+    elif stale:
+        available = max(0, available - micros(cfg["manual_remaining_usd"]) // 4)
+    if cfg.get("platform_spent_usd") is not None:
+        later_local = max(0, totals["spent"] - cfg["platform_local_baseline"])
+        later_shared = max(0, external - cfg["platform_external_baseline"])
+        available = max(
+            0,
+            min(
+                available,
+                limit
+                - buffer
+                - micros(cfg["platform_spent_usd"])
+                - later_local
+                - later_shared
+                - totals["held"],
+            ),
+        )
     days = max(0, (end - max(today, start)).days)
     regular = max(
         0,
@@ -181,9 +310,11 @@ def snapshot(conn, cfg=None):
         ),
     )
     # 将今日已花金额加回剩余池后均摊，再扣本日消耗，重启不会重置配额。
-    daily = max(
-        0, min(regular, (regular + totals["today_normal"]) // max(1, days) - totals["today_normal"])
-    )
+    daily = max(0, min(regular, (regular + totals["today_normal"]) // max(1, days) - totals["today_normal"]))
+    first_day = cfg.get("first_enabled_day") in (None, today.isoformat())
+    first_left = max(0, micros(2) - totals["today_normal"]) if first_day else None
+    if first_left is not None:
+        daily = min(daily, first_left)
     elapsed = max(1, min((today - start).days + 1, (end - start).days))
     return {
         **totals,
@@ -193,6 +324,9 @@ def snapshot(conn, cfg=None):
         "active": active,
         "projection": external + round(used / elapsed * (end - start).days),
         "bounds": bounds,
+        "account_confirmed": confirmed,
+        "account_status": "stale" if stale else "confirmed" if confirmed else "unconfirmed",
+        "first_left": first_left,
     }
 
 
@@ -203,7 +337,7 @@ def budget_view():
         usage = db.rows(
             conn,
             """SELECT id,model,tier,status,created_at,finished_at,retry_at,request_id,
-            event_id,digest_id,input_tokens,cached_tokens,output_tokens,reasoning_tokens,error,
+            event_id,digest_id,job_kind,batch_id,input_tokens,cached_tokens,cache_write_tokens,output_tokens,reasoning_tokens,elapsed_ms,provenance,error,
             estimated_micros/1000000.0 estimated_usd,actual_micros/1000000.0 actual_usd,
             tool_cost_micros/1000000.0 tool_cost_usd FROM api_usage WHERE created_at>=? AND created_at<?
             ORDER BY id DESC LIMIT 100""",
@@ -215,8 +349,71 @@ def budget_view():
             FROM api_usage WHERE created_at>=? AND created_at<? GROUP BY model ORDER BY cost_usd DESC""",
             snap["bounds"],
         )
+        scope = "u.created_at>=? AND u.created_at<?"
+        totals = db.one(
+            conn,
+            f"""SELECT coalesce(sum(input_tokens),0) input_tokens,
+            coalesce(sum(cached_tokens),0) cached_tokens,coalesce(sum(output_tokens),0) output_tokens,
+            coalesce(sum(reasoning_tokens),0) reasoning_tokens FROM api_usage u WHERE {scope}""",
+            snap["bounds"],
+        )
+
+        def group_by(field, source="api_usage u", condition=""):
+            return db.rows(
+                conn,
+                f"""SELECT {field},count(*) calls,coalesce(sum(actual_micros),0)/1000000.0 cost_usd
+            FROM {source} WHERE {scope} {condition} GROUP BY 1 ORDER BY 1""",
+                snap["bounds"],
+            )
+
+        daily_series = group_by("date(u.created_at,'+8 hours') day")
+        by_task = group_by("u.job_kind")
+        has_events = conn.exec_driver_sql("SELECT 1 FROM sqlite_master WHERE name='events'").first()
+        by_channel = (
+            group_by(
+                "coalesce(e.channel,'简报及其他') channel",
+                "api_usage u LEFT JOIN events e ON e.id=u.event_id",
+                "AND u.job_kind IN ('event','history')",
+            )
+            if has_events
+            else []
+        )
+        average = conn.exec_driver_sql(
+            f"""SELECT sum(actual_micros)/1000000.0 /
+            nullif(count(distinct work_key),0) FROM api_usage u WHERE {scope} AND job_kind IN ('event','history') AND event_id IS NOT NULL
+            AND actual_micros IS NOT NULL""",
+            snap["bounds"],
+        ).scalar()
+        alerts = db.rows(
+            conn,
+            "SELECT created_at,body FROM budget_alerts WHERE created_at>=? AND created_at<? ORDER BY id DESC LIMIT 50",
+            snap["bounds"],
+        )
+        cycles = db.rows(conn, "SELECT * FROM billing_cycles ORDER BY cycle_start DESC LIMIT 24")
+        for cycle in cycles:
+            cycle.update(
+                db.one(
+                    conn,
+                    """SELECT count(*) calls,coalesce(sum(actual_micros),0)/1000000.0 cost_usd
+                FROM api_usage WHERE created_at>=? AND created_at<?""",
+                    tuple(utc_midnight(date.fromisoformat(cycle[k])) for k in ("cycle_start", "cycle_end")),
+                )
+            )
     cfg.pop("manual_spent_baseline", None)
     cfg.pop("manual_external_baseline", None)
+    cfg.pop("manual_account_identity", None)
+    cfg.pop("test_carry_micros", None)
+    platform_baseline = (cfg["platform_local_baseline"] + cfg["platform_external_baseline"]) / SCALE
+    cfg.pop("platform_local_baseline", None)
+    cfg.pop("platform_external_baseline", None)
+    elapsed = max(1, (local_today() - date.fromisoformat(cfg["cycle_start"])).days + 1)
+    spend_rate = snap["spent"] / elapsed
+    until_empty = (
+        (local_today() + timedelta(days=min(36500, int(snap["available"] / spend_rate)))).isoformat()
+        if spend_rate
+        else None
+    )
+    platform = cfg["platform_spent_usd"]
     return {
         "settings": cfg,
         "spent_usd": snap["spent"] / SCALE,
@@ -228,6 +425,28 @@ def budget_view():
         "active": snap["active"],
         "usage": usage,
         "by_model": groups,
+        "daily_series": daily_series,
+        "by_task": by_task,
+        "by_channel": by_channel,
+        "totals": totals,
+        "average_event_usd": average,
+        "alerts": alerts,
+        "cycles": cycles,
+        "estimated_exhaustion_date": until_empty,
+        "degradation_level": "paused"
+        if not snap["available"]
+        else "economy"
+        if snap["daily"] == 0 or snap["available"] < micros(0.10)
+        else "normal",
+        "account_confirmed": snap["account_confirmed"],
+        "first_day_remaining_usd": snap["first_left"] / SCALE if snap["first_left"] is not None else None,
+        "account_status": snap["account_status"],
+        "last_reconciled_at": cfg["last_reconciled_at"],
+        "platform_spent_usd": platform,
+        "platform_difference_usd": None
+        if platform is None or not cfg["platform_checked_at"]
+        else round(platform - platform_baseline, 6),
+        "platform_checked_at": cfg["platform_checked_at"],
     }
 
 
@@ -239,16 +458,50 @@ class Gate(Exception):
         self.retry_after_seconds = retry_after_seconds
 
 
-def reserve(conn, work_key, model, job_kind, event_id, digest_id, estimated, tier_settings):
+def reserve(
+    conn,
+    work_key,
+    model,
+    job_kind,
+    event_id,
+    digest_id,
+    estimated,
+    tier_settings,
+    batch_id=None,
+    expected_identity=None,
+):
     current = settings(conn, "models")
     if (
-        (not current["enabled"] and job_kind != "test")
+        (not current["enabled"] and job_kind != "test" and not (job_kind == "history" and batch_id))
         or model not in current["verified_models"]
         or tier_settings not in current["tiers"]
+        or not credentials.identity("openai")
+        or current["verified_identity"] != credentials.identity("openai")
+        or (expected_identity is not None and expected_identity != current["verified_identity"])
+        or current["base_url"] != credentials.service_base("openai")
     ):
         raise Gate("disabled")
+    if not catalog.fresh(tier_settings.get("price_checked_at"), local_today()) or any(
+        not tier_settings.get(k) or tier_settings[k] <= 0
+        for k in ("input_price", "cached_price", "output_price", "cache_write_price")
+    ):
+        raise Gate("price_unverified")
+    if job_kind != "test" and not compatible(conn, current, tier_settings):
+        raise Gate("unverified_model")
+    if expected_identity is not None and job_kind == "event":
+        if not arrived_after_enable(conn, current, event_id):
+            raise Gate("before_activation")
+    if (
+        expected_identity is not None
+        and job_kind == "digest"
+        and digest_id <= (current["digest_watermark"] or 0)
+    ):
+        raise Gate("before_activation")
     attempts = db.rows(conn, "SELECT status,model FROM api_usage WHERE work_key=?", (work_key,))
     if any(a["status"] not in ("retryable", "incompatible") for a in attempts) or len(attempts) >= 3:
+        metrics.count("duplicate_analysis")
+        raise Gate("already_processed")
+    if sum(a["status"] == "retryable" and a["model"] == model for a in attempts) > tier_settings["retries"]:
         raise Gate("already_processed")
     if any(a["status"] == "incompatible" and a["model"] == model for a in attempts):
         raise Gate("incompatible")
@@ -256,21 +509,47 @@ def reserve(conn, work_key, model, job_kind, event_id, digest_id, estimated, tie
     tier = tier_settings["tier"]
     if not snap["active"] or estimated <= 0 or estimated > snap["available"]:
         raise Gate("budget")
-    if job_kind == "test":
-        test_usage = conn.exec_driver_sql(
-            """SELECT COALESCE(SUM(COALESCE(actual_micros,estimated_micros)),0) FROM api_usage
-               WHERE job_kind='test' AND created_at>=? AND created_at<?""",
-            snap["bounds"],
-        ).scalar_one()
-        if test_usage + estimated > SCALE:
-            raise Gate("test_budget")
-    if job_kind == "event" and tier < 3 and estimated > snap["daily"]:
+    if job_kind == "test" and test_usage(conn) + estimated > SCALE:
+        raise Gate("test_budget")
+    if job_kind in ("event", "history") and tier < 3 and estimated > snap["daily"]:
         raise Gate("daily_budget")
-    limit = 2 if job_kind == "digest" and tier == 3 else tier_settings["daily_limit"]
+    live_count = conn.exec_driver_sql(
+        "SELECT count(*) FROM api_usage WHERE tier=? AND status='reserved' AND created_at>=?",
+        (tier, (datetime.now(timezone.utc) - timedelta(minutes=3)).isoformat(timespec="seconds")),
+    ).scalar_one()
+    if live_count >= tier_settings["concurrency"]:
+        raise Gate("concurrency", 30)
+    if batch_id is not None:
+        batch = db.one(conn, "SELECT * FROM analysis_batches WHERE id=?", (batch_id,))
+        if (
+            not batch
+            or batch["state"] != "running"
+            or batch["credential_id"] != current["verified_identity"]
+            or batch["profile"] != catalog.signature(current)
+        ):
+            raise Gate("batch_paused")
+        if not conn.exec_driver_sql(
+            """SELECT 1 FROM analysis_members WHERE batch_id=? AND event_id=? AND state='pending'
+            AND 'event:'||event_id||':'||revision=?""",
+            (batch_id, event_id, work_key),
+        ).first():
+            raise Gate("batch_paused")
+        total = conn.exec_driver_sql(
+            """SELECT coalesce(sum(coalesce(actual_micros,estimated_micros)),0)
+            FROM api_usage WHERE batch_id=?""",
+            (batch_id,),
+        ).scalar_one()
+        if total + estimated > batch["max_micros"]:
+            raise Gate("batch_budget")
+    limit = (
+        min(2, tier_settings["daily_limit"])
+        if job_kind == "digest" and tier == 3
+        else tier_settings["daily_limit"]
+    )
     count = conn.exec_driver_sql(
         """SELECT COUNT(*) FROM api_usage WHERE tier=?
-      AND CASE WHEN tier=3 THEN job_kind=? ELSE 1 END AND created_at>=?""",
-        (tier, job_kind, utc_midnight(local_today())),
+      AND CASE WHEN tier=3 THEN (job_kind='digest')=? ELSE 1 END AND created_at>=?""",
+        (tier, job_kind == "digest", utc_midnight(local_today())),
     ).scalar_one()
     if count >= limit:
         raise Gate("daily_limit")
@@ -284,10 +563,33 @@ def reserve(conn, work_key, model, job_kind, event_id, digest_id, estimated, tie
         raise Gate("cooldown", max(1, int(remaining.total_seconds()) + 1))
     res = conn.exec_driver_sql(
         """INSERT INTO api_usage(work_key,model,tier,job_kind,event_id,digest_id,
-        created_at,status,estimated_micros) VALUES (?,?,?,?,?,?,?,'reserved',?)""",
-        (work_key, model, tier, job_kind, event_id, digest_id, db.now(), estimated),
+        created_at,status,estimated_micros,batch_id) VALUES (?,?,?,?,?,?,?,'reserved',?,?)""",
+        (work_key, model, tier, job_kind, event_id, digest_id, db.now(), estimated, batch_id),
     )
     return res.lastrowid
+
+
+def compatible(conn, cfg, tier):
+    if cfg["base_url"] == OPENAI_BASE and tier["model"] in catalog.RATES:
+        return True
+    return bool(
+        conn.exec_driver_sql(
+            """SELECT 1 FROM model_trials WHERE credential_id=? AND model=? AND reasoning=?
+        AND provenance IN ('openai','compatible')""",
+            (cfg["verified_identity"], tier["model"], tier["reasoning"]),
+        ).first()
+    )
+
+
+def arrived_after_enable(conn, cfg, event_id):
+    return bool(
+        conn.exec_driver_sql(
+            """SELECT 1 FROM events e WHERE e.id=? AND (
+        EXISTS(SELECT 1 FROM articles a WHERE a.event_id=e.id AND a.id>?) OR
+        EXISTS(SELECT 1 FROM activation_versions v WHERE v.event_id=e.id AND v.revision<e.revision))""",
+            (event_id, cfg["article_watermark"] or 0),
+        ).first()
+    )
 
 
 def finish(conn, ident, status, request_id=None, usage=None, actual=None, error="", retry_after_seconds=0):

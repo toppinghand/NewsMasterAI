@@ -1,0 +1,2508 @@
+{
+  "started": "2026-12-02T03:10:12+00:00",
+  "finished": "2026-12-02T03:10:58+00:00",
+  "totals": {
+    "sources": 52,
+    "articles": 1124,
+    "events": 1056,
+    "article_feeds": 1125,
+    "event_timeline": 1092
+  },
+  "channel_counts": [
+    {
+      "channel": "AI人工智能",
+      "events": 278
+    },
+    {
+      "channel": "全球要闻",
+      "events": 247
+    },
+    {
+      "channel": "全球科技",
+      "events": 111
+    },
+    {
+      "channel": "国际政治",
+      "events": 83
+    },
+    {
+      "channel": "中国动态",
+      "events": 77
+    },
+    {
+      "channel": "科学前沿",
+      "events": 70
+    },
+    {
+      "channel": "全球财经",
+      "events": 63
+    },
+    {
+      "channel": "游戏娱乐",
+      "events": 60
+    },
+    {
+      "channel": "社会新闻",
+      "events": 30
+    },
+    {
+      "channel": "数字货币",
+      "events": 29
+    },
+    {
+      "channel": "开源项目",
+      "events": 8
+    }
+  ],
+  "multi_source_examples": [
+    {
+      "title": "Kim Jong Un meets Xi Jinping in Beijing on first state visit to China",
+      "source_count": 4,
+      "independent_count": 4,
+      "score": 88,
+      "origin_url": "https://news.sky.com/story/kim-jong-un-arrives-in-china-for-first-state-visit-13618596"
+    },
+    {
+      "title": "Legendary US investor and billionaire Warren Buffett dies",
+      "source_count": 4,
+      "independent_count": 4,
+      "score": 82,
+      "origin_url": "https://news.sky.com/story/legendary-us-investor-and-philanthropist-warren-buffett-dies-aged-96-13619005"
+    },
+    {
+      "title": "黎巴嫩：联合国人权报告指控以色列犯有战争罪和危害人类罪",
+      "source_count": 2,
+      "independent_count": 2,
+      "score": 76,
+      "origin_url": "https://news.un.org/feed/view/zh/story/2026/12/1143287"
+    },
+    {
+      "title": "“核武器不会让我们更安全”:《禁止核武器条约》举行首次审议会议",
+      "source_count": 3,
+      "independent_count": 2,
+      "score": 76,
+      "origin_url": "https://news.un.org/feed/view/zh/story/2026/11/1143284"
+    },
+    {
+      "title": "克林顿夫妇发文悼念巴菲特：会怀念他的智慧和幽默",
+      "source_count": 2,
+      "independent_count": 2,
+      "score": 75,
+      "origin_url": "https://www.chinanews.com.cn/gj/2026/12-02/10741174.shtml"
+    }
+  ],
+  "results": [
+    {
+      "id": 1,
+      "name": "联合国新闻 · 全球",
+      "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
+      "channel": "全球要闻",
+      "kind": "official",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 2.0,
+      "newest": {
+        "title": "Lebanon: UN's Türk urges accountability for Israel ‘crimes against humanity’",
+        "url": "https://news.un.org/feed/view/en/story/2026/12/1168906",
+        "published_at": "2026-12-01T12:00:00+00:00"
+      }
+    },
+    {
+      "id": 2,
+      "name": "BBC World",
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 25,
+      "added": 25,
+      "updated": 0,
+      "seconds": 2.53,
+      "newest": {
+        "title": "Mass trial of more than 560 alleged gang members begins in El Salvador",
+        "url": "https://www.bbc.co.uk/news/articles/cmn50lx161g2o?at_medium=RSS&at_campaign=rss",
+        "published_at": "2026-12-01T22:32:29+00:00"
+      }
+    },
+    {
+      "id": 3,
+      "name": "Sky News · 世界",
+      "url": "https://feeds.skynews.com/feeds/rss/world.xml",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 7,
+      "added": 7,
+      "updated": 0,
+      "seconds": 1.12,
+      "newest": {
+        "title": "Legendary US investor and billionaire Warren Buffett dies",
+        "url": "https://news.sky.com/story/legendary-us-investor-and-philanthropist-warren-buffett-dies-aged-96-13619005",
+        "published_at": "2026-12-01T23:10:00+00:00"
+      }
+    },
+    {
+      "id": 4,
+      "name": "NPR · 世界",
+      "url": "https://feeds.npr.org/1004/rss.xml",
+      "channel": "国际政治",
+      "kind": "media",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 3.85,
+      "newest": {
+        "title": "Keeping a car on the road in Gaza has become an extraordinary challenge",
+        "url": "https://www.npr.org/2026/12/01/nx-s1-6057132/keeping-a-car-on-the-road-in-gaza-has-become-an-extraordinary-challenge",
+        "published_at": "2026-12-02T00:01:48+00:00"
+      }
+    },
+    {
+      "id": 5,
+      "name": "人民网 · 国际",
+      "url": "https://www.people.com.cn/rss/world.xml",
+      "channel": "国际政治",
+      "kind": "media",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 1.91,
+      "newest": {
+        "title": "墨西哥民众青睐中国电动自行车",
+        "url": "http://world.people.com.cn/n1/2025/0605/c1002-40494132.html",
+        "published_at": "2025-06-05T00:00:00+00:00"
+      }
+    },
+    {
+      "id": 6,
+      "name": "中新网 · 国际",
+      "url": "https://www.chinanews.com.cn/rss/world.xml",
+      "channel": "全球要闻",
+      "kind": "wire",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 1.67,
+      "newest": {
+        "title": "克林顿夫妇发文悼念巴菲特：会怀念他的智慧和幽默",
+        "url": "https://www.chinanews.com.cn/gj/2026/12-02/10741174.shtml",
+        "published_at": "2026-12-02T02:59:10+00:00"
+      }
+    },
+    {
+      "id": 7,
+      "name": "中新网 · 国内",
+      "url": "https://www.chinanews.com.cn/rss/china.xml",
+      "channel": "中国动态",
+      "kind": "wire",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 0.95,
+      "newest": {
+        "title": "民进党对大陆芯片出口管制被批",
+        "url": "https://www.chinanews.com.cn/gn/2026/12-02/10741184.shtml",
+        "published_at": "2026-12-02T03:05:52+00:00"
+      }
+    },
+    {
+      "id": 8,
+      "name": "人民网 · 时政",
+      "url": "https://www.people.com.cn/rss/politics.xml",
+      "channel": "中国动态",
+      "kind": "media",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 2.17,
+      "newest": {
+        "title": "“阿大葱油饼”焕新记（干部状态新观察·走进一线探作风）",
+        "url": "http://politics.people.com.cn/n1/2025/0605/c1001-40494109.html",
+        "published_at": "2025-06-05T00:00:00+00:00"
+      }
+    },
+    {
+      "id": 9,
+      "name": "中新网 · 社会",
+      "url": "https://www.chinanews.com.cn/rss/society.xml",
+      "channel": "社会新闻",
+      "kind": "wire",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 1.54,
+      "newest": {
+        "title": "20年间增长7倍多 残疾人家庭收入稳步提升",
+        "url": "https://www.chinanews.com.cn/sh/2026/12-02/10741140.shtml",
+        "published_at": "2026-12-02T02:26:34+00:00"
+      }
+    },
+    {
+      "id": 10,
+      "name": "美联储 · 新闻稿",
+      "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "channel": "全球财经",
+      "kind": "official",
+      "status": "ok",
+      "items": 20,
+      "added": 20,
+      "updated": 0,
+      "seconds": 2.41,
+      "newest": {
+        "title": "Federal Reserve Board finalizes rule that will allow U.S. banks and credit unions to use intermediaries to transfer funds through the FedNow® Service, the Federal Reserve’s instant payments infrastructure",
+        "url": "https://www.federalreserve.gov/newsevents/pressreleases/other20261201a.htm",
+        "published_at": "2026-12-01T21:00:00+00:00"
+      }
+    },
+    {
+      "id": 11,
+      "name": "欧洲央行",
+      "url": "https://www.ecb.europa.eu/rss/press.html",
+      "channel": "全球财经",
+      "kind": "official",
+      "status": "ok",
+      "items": 15,
+      "added": 15,
+      "updated": 0,
+      "seconds": 2.62,
+      "newest": {
+        "title": "Piero Cipollone: Interview with The Banker",
+        "url": "https://www.ecb.europa.eu//press/inter/date/2026/html/ecb.in261201~8bea2e3164.en.html",
+        "published_at": "2026-12-01T08:00:00+00:00"
+      }
+    },
+    {
+      "id": 12,
+      "name": "CNBC · 国际",
+      "url": "https://www.cnbc.com/id/100727362/device/rss/rss.html",
+      "channel": "全球财经",
+      "kind": "media",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 1.63,
+      "newest": {
+        "title": "Nvidia CEO Jensen Huang had ‘willful blindness’ on chips and national security, Mast says",
+        "url": "https://www.cnbc.com/2026/12/01/jensen-huang-had-willful-blindness-on-chips-and-national-security-gop-rep-says-after-nvidia-ceo-testimony.html",
+        "published_at": "2026-12-02T03:00:55+00:00"
+      }
+    },
+    {
+      "id": 13,
+      "name": "IT之家",
+      "url": "https://www.ithome.com/rss/",
+      "channel": "全球科技",
+      "kind": "media",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 1.61,
+      "newest": {
+        "title": "近万人联手叫板世界首富：当地居民抵制马斯克 AI 数据中心 Colossus 3 落地",
+        "url": "https://www.ithome.com/1/035/465.htm",
+        "published_at": "2026-12-02T02:59:28+00:00"
+      }
+    },
+    {
+      "id": 14,
+      "name": "少数派",
+      "url": "https://sspai.com/feed",
+      "channel": "全球科技",
+      "kind": "media",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 1.52,
+      "newest": {
+        "title": "派早报：影石发布 Ace Pro 3、Google 调整 Antigravity 用户条款等",
+        "url": "https://sspai.com/post/119902",
+        "published_at": "2026-12-02T00:56:16+00:00"
+      }
+    },
+    {
+      "id": 15,
+      "name": "OpenAI News",
+      "url": "https://openai.com/news/rss.xml",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 2.56,
+      "newest": {
+        "title": "OpenAI and AWS expand partnership at re:Invent",
+        "url": "https://openai.com/index/openai-aws-reinvent-2026",
+        "published_at": "2026-12-01T16:30:00+00:00"
+      }
+    },
+    {
+      "id": 16,
+      "name": "Google DeepMind",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 3.08,
+      "newest": {
+        "title": "CellGemma: Predicting cell responses to help accelerate cancer research",
+        "url": "https://deepmind.google/blog/cellgemma-predicting-cell-responses-to-help-accelerate-cancer-research/",
+        "published_at": "2026-12-01T17:01:46+00:00"
+      }
+    },
+    {
+      "id": 17,
+      "name": "Google AI",
+      "url": "https://blog.google/technology/ai/rss/",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 20,
+      "added": 20,
+      "updated": 0,
+      "seconds": 2.82,
+      "newest": {
+        "title": "How agents are reshaping software engineering",
+        "url": "https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/",
+        "published_at": "2026-11-30T17:00:00+00:00"
+      }
+    },
+    {
+      "id": 18,
+      "name": "Anthropic · 新闻",
+      "url": "https://www.anthropic.com/news",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 40,
+      "added": 40,
+      "updated": 0,
+      "seconds": 1.36,
+      "newest": {
+        "title": "Anthropic announces closing of initial public offering, including full exercise of underwriters’ option to purchase additional shares, and closing of concurrent private placement",
+        "url": "https://www.anthropic.com/news/ipo-close",
+        "published_at": "2026-11-20T00:00:00+00:00"
+      }
+    },
+    {
+      "id": 19,
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:20:33+00:00",
+      "seconds": 8.26,
+      "newest": null
+    },
+    {
+      "id": 20,
+      "name": "GitHub · Claude Code",
+      "url": "https://api.github.com/repos/anthropics/claude-code/releases?per_page=12",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 12,
+      "added": 12,
+      "updated": 0,
+      "seconds": 2.67,
+      "newest": {
+        "title": "Claude Code · v2.1.334",
+        "url": "https://github.com/anthropics/claude-code/releases/tag/v2.1.334",
+        "published_at": "2026-12-01T22:12:28+00:00"
+      }
+    },
+    {
+      "id": 21,
+      "name": "GitHub · Codex",
+      "url": "https://api.github.com/repos/openai/codex/releases/latest",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 1,
+      "added": 1,
+      "updated": 0,
+      "seconds": 1.7,
+      "newest": {
+        "title": "Codex · 0.173.0",
+        "url": "https://github.com/openai/codex/releases/tag/rust-v0.173.0",
+        "published_at": "2026-12-02T02:16:28+00:00"
+      }
+    },
+    {
+      "id": 22,
+      "name": "GitHub · DeepSeek",
+      "url": "https://api.github.com/repos/deepseek-ai/DeepSeek-V3/commits?per_page=12",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 12,
+      "added": 12,
+      "updated": 0,
+      "seconds": 1.58,
+      "newest": {
+        "title": "DeepSeek · Merge pull request #969 from youkaichao/rmsnorm",
+        "url": "https://github.com/deepseek-ai/DeepSeek-V3/commit/9b4e9788e4a3a731f7567338ed15d3ec549ce03b",
+        "published_at": "2025-08-28T03:24:26+00:00"
+      }
+    },
+    {
+      "id": 23,
+      "name": "GitHub · 通义千问",
+      "url": "https://api.github.com/repos/QwenLM/Qwen3/commits?per_page=12",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 12,
+      "added": 12,
+      "updated": 0,
+      "seconds": 1.34,
+      "newest": {
+        "title": "通义千问 · Add LM Studio md file and add link into navigation (#1800)",
+        "url": "https://github.com/QwenLM/Qwen3/commit/7a2f61ffc7a20d47efcd2bf97f6f2bf52729042e",
+        "published_at": "2026-01-09T03:05:46+00:00"
+      }
+    },
+    {
+      "id": 24,
+      "name": "arXiv · 人工智能",
+      "url": "https://rss.arxiv.org/rss/cs.AI",
+      "channel": "科学前沿",
+      "kind": "research",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 4.13,
+      "newest": {
+        "title": "SchNet-Active Learning for Accelerated Screening of Sodium-Ion Battery Cathode Materials",
+        "url": "https://arxiv.org/abs/2611.38894",
+        "published_at": "2026-12-01T05:00:00+00:00"
+      }
+    },
+    {
+      "id": 25,
+      "name": "NASA · 新闻稿",
+      "url": "https://www.nasa.gov/news-release/feed/",
+      "channel": "科学前沿",
+      "kind": "official",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 1.32,
+      "newest": {
+        "title": "NASA Launches Foundation Model to Support Medical Research",
+        "url": "https://science.nasa.gov/science-research/biological-foundation-model-open-source/",
+        "published_at": "2026-12-01T20:00:48+00:00"
+      }
+    },
+    {
+      "id": 26,
+      "name": "GitHub · PyTorch",
+      "url": "https://api.github.com/repos/pytorch/pytorch/releases?per_page=8",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 8,
+      "added": 8,
+      "updated": 0,
+      "seconds": 2.64,
+      "newest": {
+        "title": "PyTorch · PyTorch 2.15.0 Release",
+        "url": "https://github.com/pytorch/pytorch/releases/tag/v2.15.0",
+        "published_at": "2026-10-28T17:09:49+00:00"
+      }
+    },
+    {
+      "id": 27,
+      "name": "Hacker News",
+      "url": "https://news.ycombinator.com/rss",
+      "channel": "全球科技",
+      "kind": "community",
+      "status": "ok",
+      "items": 30,
+      "added": 29,
+      "updated": 0,
+      "seconds": 0.95,
+      "newest": {
+        "title": "Code-driven AI illustrations are more useful than images from image models",
+        "url": "https://simonwillison.net/2026/Nov/28/code-driven-ai-illustrations/",
+        "published_at": "2026-12-02T01:56:11+00:00"
+      }
+    },
+    {
+      "id": 28,
+      "name": "Reddit · 本地大模型",
+      "url": "https://www.reddit.com/r/LocalLLaMA/new/.rss",
+      "channel": "AI人工智能",
+      "kind": "community",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:25:41+00:00",
+      "seconds": 8.23,
+      "newest": null
+    },
+    {
+      "id": 29,
+      "name": "CoinDesk",
+      "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+      "channel": "数字货币",
+      "kind": "media",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "ConnectError：连接、代理或 TLS 验证失败",
+      "retry_at": "2026-12-02T03:25:33+00:00",
+      "seconds": 0.4,
+      "newest": null
+    },
+    {
+      "id": 30,
+      "name": "Eurogamer",
+      "url": "https://www.eurogamer.net/feed",
+      "channel": "游戏娱乐",
+      "kind": "media",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 2.48,
+      "newest": {
+        "title": "Monster Hunter Wilds' expansion, Ascendance, isn't just adding new stuff: it's also addressing one of my main complaints about the base game",
+        "url": "https://www.eurogamer.net/monster-hunter-wilds-ascendance-saturation-filter-changes",
+        "published_at": "2026-12-01T16:22:10+00:00"
+      }
+    },
+    {
+      "id": 31,
+      "name": "GDELT · 全球治理",
+      "url": "https://api.gdeltproject.org/api/v2/doc/doc?query=%28diplomacy%20OR%20ceasefire%29&mode=artlist&maxrecords=30&timespan=24h&format=json",
+      "channel": "国际政治",
+      "kind": "aggregator",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:25:42+00:00",
+      "seconds": 8.14,
+      "newest": null
+    },
+    {
+      "id": 32,
+      "name": "联合国新闻 · 中文",
+      "url": "https://news.un.org/feed/subscribe/zh/news/all/rss.xml",
+      "channel": "全球要闻",
+      "kind": "official",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 1.05,
+      "newest": {
+        "title": "黎巴嫩：联合国人权报告指控以色列犯有战争罪和危害人类罪",
+        "url": "https://news.un.org/feed/view/zh/story/2026/12/1143287",
+        "published_at": "2026-12-01T12:00:00+00:00"
+      }
+    },
+    {
+      "id": 33,
+      "name": "Al Jazeera · 全球",
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 25,
+      "added": 25,
+      "updated": 0,
+      "seconds": 1.31,
+      "newest": {
+        "title": "Saudi Arabia, Qatar sign defence cooperation agreement",
+        "url": "https://www.aljazeera.com/news/2026/12/2/saudi-arabia-qatar-sign-defence-cooperation-agreement?traffic_source=rss",
+        "published_at": "2026-12-02T02:52:13+00:00"
+      }
+    },
+    {
+      "id": 34,
+      "name": "CNA · 亚洲",
+      "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511",
+      "channel": "全球要闻",
+      "kind": "media",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:25:46+00:00",
+      "seconds": 8.08,
+      "newest": null
+    },
+    {
+      "id": 35,
+      "name": "Agência Brasil",
+      "url": "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml",
+      "channel": "全球要闻",
+      "kind": "wire",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 1.09,
+      "newest": {
+        "title": "Operação da PF investiga organização por fraudes com criptomoedas",
+        "url": "https://agenciabrasil.ebc.com.br/justica/noticia/2026-12/operacao-da-pf-investiga-organizacao-por-fraudes-com-criptomoedas",
+        "published_at": "2026-12-02T00:37:00+00:00"
+      }
+    },
+    {
+      "id": 36,
+      "name": "Africanews",
+      "url": "https://www.africanews.com/feed/rss",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 50,
+      "added": 50,
+      "updated": 0,
+      "seconds": 2.0,
+      "newest": {
+        "title": "South Sudan: UN mission preps civil society for future without peacekeepers",
+        "url": "http://www.africanews.com/2026/12/01/south-sudan-un-mission-preps-civil-society-for-future-without-peacekeepers/",
+        "published_at": "2026-12-01T21:56:09+00:00"
+      }
+    },
+    {
+      "id": 37,
+      "name": "Hacker News · Algolia",
+      "url": "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=25&numericFilters=points%3E20",
+      "channel": "全球科技",
+      "kind": "community",
+      "status": "ok",
+      "items": 25,
+      "added": 25,
+      "updated": 0,
+      "seconds": 1.19,
+      "newest": {
+        "title": "Can we stop with the vulnerability fear, uncertainty and doubt, please",
+        "url": "https://news.ycombinator.com/item?id=50723511",
+        "published_at": "2026-12-02T00:52:21+00:00"
+      }
+    },
+    {
+      "id": 38,
+      "name": "Cointelegraph",
+      "url": "https://cointelegraph.com/rss",
+      "channel": "数字货币",
+      "kind": "media",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 0.93,
+      "newest": {
+        "title": "Amazon enters open-weight AI race with first frontier model, Ergo",
+        "url": "https://cointelegraph.com/news/amazon-enters-open-weight-ai-race-with-first-frontier-model-ergo",
+        "published_at": "2026-12-02T01:42:59+00:00"
+      }
+    },
+    {
+      "id": 39,
+      "name": "GitHub · Kimi",
+      "url": "https://api.github.com/repos/MoonshotAI/Kimi-K2/commits?per_page=8",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 8,
+      "added": 8,
+      "updated": 0,
+      "seconds": 1.25,
+      "newest": {
+        "title": "Kimi · minor README changes (#86)",
+        "url": "https://github.com/MoonshotAI/Kimi-K2/commit/1b4022bbb7187cf4011a8bdf0b4cd10e2daa26c4",
+        "published_at": "2025-10-31T03:23:46+00:00"
+      }
+    },
+    {
+      "id": 40,
+      "name": "GitHub · 智谱",
+      "url": "https://api.github.com/repos/zai-org/GLM-4.5/commits?per_page=8",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 8,
+      "added": 8,
+      "updated": 0,
+      "seconds": 1.57,
+      "newest": {
+        "title": "智谱 · requirement changed (#141)",
+        "url": "https://github.com/zai-org/GLM-4.5/commit/170f20b2c10659008fdbc909d478bc2a75bc3627",
+        "published_at": "2026-02-01T08:28:10+00:00"
+      }
+    },
+    {
+      "id": 41,
+      "name": "GitHub · xAI SDK",
+      "url": "https://api.github.com/repos/xai-org/xai-sdk-python/releases/latest",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 1,
+      "added": 1,
+      "updated": 0,
+      "seconds": 1.18,
+      "newest": {
+        "title": "xAI SDK · v1.21.0",
+        "url": "https://github.com/xai-org/xai-sdk-python/releases/tag/v1.21.0",
+        "published_at": "2026-10-23T19:47:17+00:00"
+      }
+    },
+    {
+      "id": 42,
+      "name": "Meta · 技术新闻",
+      "url": "https://about.fb.com/news/feed/",
+      "channel": "全球科技",
+      "kind": "official",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 0.81,
+      "newest": {
+        "title": "New Ways to Find, Start, and Join Communities on Threads",
+        "url": "https://about.fb.com/news/2026/12/new-ways-to-find-start-and-join-communities-on-threads/",
+        "published_at": "2026-12-01T15:00:37+00:00"
+      }
+    },
+    {
+      "id": 43,
+      "name": "新华网 · 国际",
+      "url": "https://www.news.cn/world/",
+      "channel": "国际政治",
+      "kind": "wire",
+      "status": "ok",
+      "items": 3,
+      "added": 3,
+      "updated": 0,
+      "seconds": 0.72,
+      "newest": {
+        "title": "伊朗议长：美军解除封锁是霍尔木兹海峡开放前提",
+        "url": "https://www.news.cn/world/20261202/4eee8423be284c53848f807acf0d175a/c.html",
+        "published_at": "2026-12-01T16:00:00+00:00"
+      }
+    },
+    {
+      "id": 44,
+      "name": "DeepSeek · API 更新日志",
+      "url": "https://api-docs.deepseek.com/zh-cn/updates/",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 17,
+      "added": 17,
+      "updated": 0,
+      "seconds": 0.4,
+      "newest": {
+        "title": "DeepSeek · 发布全家桶应用 API",
+        "url": "https://api-docs.deepseek.com/zh-cn/updates/#%E5%8F%91%E5%B8%83%E5%85%A8%E5%AE%B6%E6%A1%B6%E5%BA%94%E7%94%A8-api",
+        "published_at": "2026-11-12T16:00:00+00:00"
+      }
+    },
+    {
+      "id": 45,
+      "name": "GitHub · Qwen Code",
+      "url": "https://api.github.com/repos/QwenLM/qwen-code/releases?per_page=10",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 5,
+      "added": 5,
+      "updated": 0,
+      "seconds": 1.87,
+      "newest": {
+        "title": "Qwen Code · Release v0.29.2",
+        "url": "https://github.com/QwenLM/qwen-code/releases/tag/v0.29.2",
+        "published_at": "2026-12-02T00:53:22+00:00"
+      }
+    },
+    {
+      "id": 46,
+      "name": "GitHub · Kimi Code",
+      "url": "https://api.github.com/repos/MoonshotAI/kimi-code/releases/latest",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 1,
+      "added": 1,
+      "updated": 0,
+      "seconds": 1.18,
+      "newest": {
+        "title": "Kimi Code · Kimi Code Desktop 1.5.1",
+        "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.5.1",
+        "published_at": "2026-11-26T11:54:52+00:00"
+      }
+    },
+    {
+      "id": 47,
+      "name": "GitHub · 智谱 ZCode",
+      "url": "https://api.github.com/repos/zai-org/ZCode/releases?per_page=10",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 5,
+      "added": 5,
+      "updated": 0,
+      "seconds": 1.43,
+      "newest": {
+        "title": "智谱 ZCode · v4.0.0",
+        "url": "https://github.com/zai-org/ZCode/releases/tag/v4.0.0",
+        "published_at": "2026-11-23T08:14:37+00:00"
+      }
+    },
+    {
+      "id": 48,
+      "name": "韩联社 · 韩国",
+      "url": "https://en.yna.co.kr/RSS/news.xml",
+      "channel": "全球要闻",
+      "kind": "wire",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 3.21,
+      "newest": {
+        "title": "BOK estimates S. Korea's potential growth rate at 2.4 pct for 2026-2028",
+        "url": "https://en.yna.co.kr/view/AEN20261202005600320",
+        "published_at": "2026-12-02T03:06:11+00:00"
+      }
+    },
+    {
+      "id": 49,
+      "name": "每日新闻 · 日本",
+      "url": "https://mainichi.jp/english/rss/etc/english_latest.rss",
+      "channel": "全球要闻",
+      "kind": "media",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:25:56+00:00",
+      "seconds": 8.08,
+      "newest": null
+    },
+    {
+      "id": 50,
+      "name": "NDTV · 印度",
+      "url": "https://feeds.feedburner.com/ndtvnews-india-news",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 20,
+      "added": 20,
+      "updated": 0,
+      "seconds": 1.32,
+      "newest": {
+        "title": "UP 120, Tamil Nadu 59: How Lok Sabha Seat Map Will Look After Delimitation",
+        "url": "https://www.ndtv.com/india-news/up-120-tamil-nadu-59-how-lok-sabha-seat-map-will-look-after-delimitation-12404816",
+        "published_at": "2026-12-02T02:52:08+00:00"
+      }
+    },
+    {
+      "id": 51,
+      "name": "Times of Israel · 中东",
+      "url": "https://www.timesofisrael.com/feed/",
+      "channel": "国际政治",
+      "kind": "media",
+      "status": "ok",
+      "items": 15,
+      "added": 15,
+      "updated": 0,
+      "seconds": 0.79,
+      "newest": {
+        "title": "AIPAC, Orthodox Union issue rare condemnations of settler violence after churches attacked",
+        "url": "https://www.timesofisrael.com/aipac-orthodox-union-issue-rare-condemnations-of-settler-violence-after-churches-attacked/",
+        "published_at": "2026-12-02T02:58:02+00:00"
+      }
+    },
+    {
+      "id": 52,
+      "name": "CNA · 综合",
+      "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml",
+      "channel": "全球要闻",
+      "kind": "media",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:25:58+00:00",
+      "seconds": 8.02,
+      "newest": null
+    }
+  ],
+  "quality": {
+    "days": 30,
+    "since": "2026-11-03",
+    "items": [
+      {
+        "id": 1,
+        "name": "联合国新闻 · 全球",
+        "kind": "official",
+        "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
+        "channel": "全球要闻",
+        "fallback": "中新网 · 国际",
+        "last_success": "2026-12-02T03:10:14+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:14+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 30,
+        "latest_published_at": "2026-12-01T12:00:00+00:00",
+        "dated_articles": 30,
+        "median_lag_hours": 87.17,
+        "duplicate_ratio": 0.2,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 60.5,
+        "regions": {
+          "欧洲": 2,
+          "中东": 4,
+          "未标注": 21,
+          "北美 / 拉丁美洲": 1,
+          "拉丁美洲": 1,
+          "亚洲": 1
+        },
+        "channels": {
+          "全球要闻": 29,
+          "AI人工智能": 1
+        }
+      },
+      {
+        "id": 2,
+        "name": "BBC World",
+        "kind": "media",
+        "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+        "channel": "全球要闻",
+        "fallback": "Sky News · 世界",
+        "last_success": "2026-12-02T03:10:15+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:15+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 25,
+        "latest_published_at": "2026-12-01T22:32:29+00:00",
+        "dated_articles": 25,
+        "median_lag_hours": 13.57,
+        "duplicate_ratio": 0.08,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 61.5,
+        "regions": {
+          "未标注": 19,
+          "中国 / 亚洲": 2,
+          "欧洲": 2,
+          "中东": 1,
+          "中国": 1
+        },
+        "channels": {
+          "全球要闻": 24,
+          "AI人工智能": 1
+        }
+      },
+      {
+        "id": 3,
+        "name": "Sky News · 世界",
+        "kind": "media",
+        "url": "https://feeds.skynews.com/feeds/rss/world.xml",
+        "channel": "全球要闻",
+        "fallback": "NPR · 世界",
+        "last_success": "2026-12-02T03:10:13+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:13+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 7,
+        "latest_published_at": "2026-12-01T23:10:00+00:00",
+        "dated_articles": 7,
+        "median_lag_hours": 27.09,
+        "duplicate_ratio": 0.42857142857142855,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 66.7,
+        "regions": {
+          "中东": 2,
+          "未标注": 3,
+          "欧洲": 1,
+          "中国 / 亚洲": 1
+        },
+        "channels": {
+          "全球要闻": 7
+        }
+      },
+      {
+        "id": 4,
+        "name": "NPR · 世界",
+        "kind": "media",
+        "url": "https://feeds.npr.org/1004/rss.xml",
+        "channel": "国际政治",
+        "fallback": "人民网 · 国际",
+        "last_success": "2026-12-02T03:10:17+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:17+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 10,
+        "latest_published_at": "2026-12-02T00:01:48+00:00",
+        "dated_articles": 10,
+        "median_lag_hours": 23.09,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 0.6,
+        "mean_score": 59.4,
+        "regions": {
+          "未标注": 7,
+          "中国 / 欧洲 / 亚洲": 1,
+          "欧洲": 1,
+          "中东": 1
+        },
+        "channels": {
+          "国际政治": 10
+        }
+      },
+      {
+        "id": 5,
+        "name": "人民网 · 国际",
+        "kind": "media",
+        "url": "https://www.people.com.cn/rss/world.xml",
+        "channel": "国际政治",
+        "fallback": "中新网 · 国际",
+        "last_success": "2026-12-02T03:10:16+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T09:10:16+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 60,
+        "latest_published_at": "2025-06-05T00:00:00+00:00",
+        "dated_articles": 60,
+        "median_lag_hours": 13083.17,
+        "duplicate_ratio": 0.03333333333333333,
+        "attributed_original_ratio": 0.4166666666666667,
+        "mean_score": 45.9,
+        "regions": {
+          "欧洲": 8,
+          "北美": 8,
+          "中国": 18,
+          "中国 / 北美": 2,
+          "中国 / 亚洲": 6,
+          "中国 / 欧洲": 2,
+          "未标注": 3,
+          "北美 / 欧洲 / 中东": 1,
+          "北美 / 欧洲 / 拉丁美洲": 1,
+          "北美 / 欧洲": 2,
+          "北美 / 亚洲": 1,
+          "北美 / 中东": 1,
+          "亚洲": 4,
+          "中国 / 非洲": 1,
+          "中国 / 拉丁美洲": 2
+        },
+        "channels": {
+          "国际政治": 60
+        }
+      },
+      {
+        "id": 6,
+        "name": "中新网 · 国际",
+        "kind": "wire",
+        "url": "https://www.chinanews.com.cn/rss/world.xml",
+        "channel": "全球要闻",
+        "fallback": "联合国新闻 · 全球",
+        "last_success": "2026-12-02T03:10:16+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:16+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 30,
+        "latest_published_at": "2026-12-02T02:59:10+00:00",
+        "dated_articles": 30,
+        "median_lag_hours": 4.22,
+        "duplicate_ratio": 0.03333333333333333,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 66.3,
+        "regions": {
+          "中国": 2,
+          "拉丁美洲": 1,
+          "未标注": 8,
+          "欧洲": 3,
+          "北美 / 中东": 4,
+          "亚洲": 1,
+          "北美": 9,
+          "非洲": 2
+        },
+        "channels": {
+          "全球要闻": 30
+        }
+      },
+      {
+        "id": 7,
+        "name": "中新网 · 国内",
+        "kind": "wire",
+        "url": "https://www.chinanews.com.cn/rss/china.xml",
+        "channel": "中国动态",
+        "fallback": "人民网 · 时政",
+        "last_success": "2026-12-02T03:10:17+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:17+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 30,
+        "latest_published_at": "2026-12-02T03:05:52+00:00",
+        "dated_articles": 30,
+        "median_lag_hours": 0.65,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 0.9333333333333333,
+        "mean_score": 63.3,
+        "regions": {
+          "未标注": 18,
+          "中国": 8,
+          "北美": 4
+        },
+        "channels": {
+          "中国动态": 30
+        }
+      },
+      {
+        "id": 8,
+        "name": "人民网 · 时政",
+        "kind": "media",
+        "url": "https://www.people.com.cn/rss/politics.xml",
+        "channel": "中国动态",
+        "fallback": "中新网 · 国内",
+        "last_success": "2026-12-02T03:10:18+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T09:10:18+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 60,
+        "latest_published_at": "2025-06-05T00:00:00+00:00",
+        "dated_articles": 60,
+        "median_lag_hours": 13083.17,
+        "duplicate_ratio": 0.03333333333333333,
+        "attributed_original_ratio": 0.7333333333333333,
+        "mean_score": 41.9,
+        "regions": {
+          "中国": 14,
+          "未标注": 34,
+          "亚洲": 3,
+          "中国 / 欧洲": 5,
+          "中国 / 亚洲": 1,
+          "中国 / 北美": 1,
+          "欧洲": 1,
+          "中国 / 拉丁美洲": 1
+        },
+        "channels": {
+          "中国动态": 58,
+          "国际政治": 2
+        }
+      },
+      {
+        "id": 9,
+        "name": "中新网 · 社会",
+        "kind": "wire",
+        "url": "https://www.chinanews.com.cn/rss/society.xml",
+        "channel": "社会新闻",
+        "fallback": "中新网 · 国内",
+        "last_success": "2026-12-02T03:10:19+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:19+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 30,
+        "latest_published_at": "2026-12-02T02:26:34+00:00",
+        "dated_articles": 30,
+        "median_lag_hours": 10.79,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 60.2,
+        "regions": {
+          "未标注": 25,
+          "中国": 5
+        },
+        "channels": {
+          "社会新闻": 30
+        }
+      },
+      {
+        "id": 10,
+        "name": "美联储 · 新闻稿",
+        "kind": "official",
+        "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+        "channel": "全球财经",
+        "fallback": "欧洲央行",
+        "last_success": "2026-12-02T03:10:20+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:20+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 20,
+        "latest_published_at": "2026-12-01T21:00:00+00:00",
+        "dated_articles": 20,
+        "median_lag_hours": 465.05,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.3,
+        "regions": {
+          "北美": 14,
+          "未标注": 6
+        },
+        "channels": {
+          "全球财经": 20
+        }
+      },
+      {
+        "id": 11,
+        "name": "欧洲央行",
+        "kind": "official",
+        "url": "https://www.ecb.europa.eu/rss/press.html",
+        "channel": "全球财经",
+        "fallback": "美联储 · 新闻稿",
+        "last_success": "2026-12-02T03:10:21+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:21+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 15,
+        "latest_published_at": "2026-12-01T08:00:00+00:00",
+        "dated_articles": 15,
+        "median_lag_hours": 153.67,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 56.4,
+        "regions": {
+          "未标注": 11,
+          "欧洲": 4
+        },
+        "channels": {
+          "全球财经": 15
+        }
+      },
+      {
+        "id": 12,
+        "name": "CNBC · 国际",
+        "kind": "media",
+        "url": "https://www.cnbc.com/id/100727362/device/rss/rss.html",
+        "channel": "全球财经",
+        "fallback": "欧洲央行",
+        "last_success": "2026-12-02T03:10:20+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:20+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 30,
+        "latest_published_at": "2026-12-02T03:00:55+00:00",
+        "dated_articles": 30,
+        "median_lag_hours": 8.56,
+        "duplicate_ratio": 0.06666666666666667,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 63.4,
+        "regions": {
+          "中国": 4,
+          "未标注": 16,
+          "亚洲": 1,
+          "北美": 5,
+          "中国 / 亚洲": 1,
+          "欧洲": 2,
+          "大洋洲": 1
+        },
+        "channels": {
+          "全球财经": 28,
+          "全球要闻": 2
+        }
+      },
+      {
+        "id": 13,
+        "name": "IT之家",
+        "kind": "media",
+        "url": "https://www.ithome.com/rss/",
+        "channel": "全球科技",
+        "fallback": "少数派",
+        "last_success": "2026-12-02T03:10:21+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:20:21+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 60,
+        "latest_published_at": "2026-12-02T02:59:28+00:00",
+        "dated_articles": 60,
+        "median_lag_hours": 1.68,
+        "duplicate_ratio": 0.016666666666666666,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 63.0,
+        "regions": {
+          "北美": 12,
+          "中国 / 亚洲": 1,
+          "未标注": 38,
+          "欧洲": 2,
+          "拉丁美洲": 1,
+          "中国 / 欧洲": 1,
+          "亚洲": 2,
+          "中国": 3
+        },
+        "channels": {
+          "全球科技": 49,
+          "AI人工智能": 10,
+          "全球要闻": 1
+        }
+      },
+      {
+        "id": 14,
+        "name": "少数派",
+        "kind": "media",
+        "url": "https://sspai.com/feed",
+        "channel": "全球科技",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:22+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:22+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 10,
+        "latest_published_at": "2026-12-02T00:56:16+00:00",
+        "dated_articles": 10,
+        "median_lag_hours": 34.1,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.2,
+        "regions": {
+          "未标注": 9,
+          "亚洲": 1
+        },
+        "channels": {
+          "全球科技": 10
+        }
+      },
+      {
+        "id": 15,
+        "name": "OpenAI News",
+        "kind": "official",
+        "url": "https://openai.com/news/rss.xml",
+        "channel": "AI人工智能",
+        "fallback": "GitHub · Codex",
+        "last_success": "2026-12-02T03:10:24+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:24+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 60,
+        "latest_published_at": "2026-12-01T16:30:00+00:00",
+        "dated_articles": 60,
+        "median_lag_hours": 359.17,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 54.0,
+        "regions": {
+          "未标注": 59,
+          "北美": 1
+        },
+        "channels": {
+          "AI人工智能": 60
+        }
+      },
+      {
+        "id": 16,
+        "name": "Google DeepMind",
+        "kind": "official",
+        "url": "https://deepmind.google/blog/rss.xml",
+        "channel": "AI人工智能",
+        "fallback": "Google AI",
+        "last_success": "2026-12-02T03:10:24+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:24+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 60,
+        "latest_published_at": "2026-12-01T17:01:46+00:00",
+        "dated_articles": 60,
+        "median_lag_hours": 1943.62,
+        "duplicate_ratio": 0.03333333333333333,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.6,
+        "regions": {
+          "未标注": 59,
+          "亚洲": 1
+        },
+        "channels": {
+          "AI人工智能": 60
+        }
+      },
+      {
+        "id": 17,
+        "name": "Google AI",
+        "kind": "official",
+        "url": "https://blog.google/technology/ai/rss/",
+        "channel": "AI人工智能",
+        "fallback": "Google DeepMind",
+        "last_success": "2026-12-02T03:10:25+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:25+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 20,
+        "latest_published_at": "2026-11-30T17:00:00+00:00",
+        "dated_articles": 20,
+        "median_lag_hours": 477.17,
+        "duplicate_ratio": 0.05,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 54.7,
+        "regions": {
+          "未标注": 20
+        },
+        "channels": {
+          "AI人工智能": 20
+        }
+      },
+      {
+        "id": 18,
+        "name": "Anthropic · 新闻",
+        "kind": "official",
+        "url": "https://www.anthropic.com/news",
+        "channel": "AI人工智能",
+        "fallback": "GitHub · Claude Code",
+        "last_success": "2026-12-02T03:10:25+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:25+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 40,
+        "latest_published_at": "2026-11-20T00:00:00+00:00",
+        "dated_articles": 40,
+        "median_lag_hours": 1419.17,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 56.2,
+        "regions": {
+          "未标注": 39,
+          "北美": 1
+        },
+        "channels": {
+          "AI人工智能": 40
+        }
+      },
+      {
+        "id": 19,
+        "name": "Hugging Face",
+        "kind": "official",
+        "url": "https://huggingface.co/blog/feed.xml",
+        "channel": "AI人工智能",
+        "fallback": "arXiv · 人工智能",
+        "last_success": null,
+        "last_error": "连接或读取超时",
+        "next_fetch": "2026-12-02T03:20:33+00:00",
+        "attempts": 1,
+        "successes": 0,
+        "unchanged": 0,
+        "success_rate": 0.0,
+        "articles": 0,
+        "latest_published_at": null,
+        "dated_articles": 0,
+        "median_lag_hours": null,
+        "duplicate_ratio": null,
+        "attributed_original_ratio": null,
+        "mean_score": null,
+        "regions": {},
+        "channels": {}
+      },
+      {
+        "id": 20,
+        "name": "GitHub · Claude Code",
+        "kind": "official",
+        "url": "https://api.github.com/repos/anthropics/claude-code/releases?per_page=12",
+        "channel": "AI人工智能",
+        "fallback": "Anthropic · 新闻",
+        "last_success": "2026-12-02T03:10:27+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:27+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 12,
+        "latest_published_at": "2026-12-01T22:12:28+00:00",
+        "dated_articles": 12,
+        "median_lag_hours": 303.43,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 55.5,
+        "regions": {
+          "未标注": 12
+        },
+        "channels": {
+          "AI人工智能": 12
+        }
+      },
+      {
+        "id": 21,
+        "name": "GitHub · Codex",
+        "kind": "official",
+        "url": "https://api.github.com/repos/openai/codex/releases/latest",
+        "channel": "AI人工智能",
+        "fallback": "OpenAI News",
+        "last_success": "2026-12-02T03:10:27+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:27+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 1,
+        "latest_published_at": "2026-12-02T02:16:28+00:00",
+        "dated_articles": 1,
+        "median_lag_hours": 0.9,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 73.0,
+        "regions": {
+          "未标注": 1
+        },
+        "channels": {
+          "AI人工智能": 1
+        }
+      },
+      {
+        "id": 22,
+        "name": "GitHub · DeepSeek",
+        "kind": "official",
+        "url": "https://api.github.com/repos/deepseek-ai/DeepSeek-V3/commits?per_page=12",
+        "channel": "开源项目",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:28+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T09:10:28+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 12,
+        "latest_published_at": "2025-08-28T03:24:26+00:00",
+        "dated_articles": 12,
+        "median_lag_hours": 12812.47,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.0,
+        "regions": {
+          "未标注": 12
+        },
+        "channels": {
+          "AI人工智能": 12
+        }
+      },
+      {
+        "id": 23,
+        "name": "GitHub · 通义千问",
+        "kind": "official",
+        "url": "https://api.github.com/repos/QwenLM/Qwen3/commits?per_page=12",
+        "channel": "开源项目",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:29+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T09:10:29+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 12,
+        "latest_published_at": "2026-01-09T03:05:46+00:00",
+        "dated_articles": 12,
+        "median_lag_hours": 11581.85,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.0,
+        "regions": {
+          "未标注": 12
+        },
+        "channels": {
+          "AI人工智能": 12
+        }
+      },
+      {
+        "id": 24,
+        "name": "arXiv · 人工智能",
+        "kind": "research",
+        "url": "https://rss.arxiv.org/rss/cs.AI",
+        "channel": "科学前沿",
+        "fallback": "NASA · 新闻稿",
+        "last_success": "2026-12-02T03:10:33+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T04:10:33+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 60,
+        "latest_published_at": "2026-12-01T05:00:00+00:00",
+        "dated_articles": 60,
+        "median_lag_hours": 22.18,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.0,
+        "regions": {
+          "未标注": 60
+        },
+        "channels": {
+          "科学前沿": 60
+        }
+      },
+      {
+        "id": 25,
+        "name": "NASA · 新闻稿",
+        "kind": "official",
+        "url": "https://www.nasa.gov/news-release/feed/",
+        "channel": "科学前沿",
+        "fallback": "arXiv · 人工智能",
+        "last_success": "2026-12-02T03:10:30+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T04:10:30+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 10,
+        "latest_published_at": "2026-12-01T20:00:48+00:00",
+        "dated_articles": 10,
+        "median_lag_hours": 28.53,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 61.0,
+        "regions": {
+          "未标注": 10
+        },
+        "channels": {
+          "科学前沿": 10
+        }
+      },
+      {
+        "id": 26,
+        "name": "GitHub · PyTorch",
+        "kind": "official",
+        "url": "https://api.github.com/repos/pytorch/pytorch/releases?per_page=8",
+        "channel": "开源项目",
+        "fallback": "Hugging Face",
+        "last_success": "2026-12-02T03:10:33+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T04:10:33+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 8,
+        "latest_published_at": "2026-10-28T17:09:49+00:00",
+        "dated_articles": 8,
+        "median_lag_hours": 3762.0,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 48.0,
+        "regions": {
+          "未标注": 8
+        },
+        "channels": {
+          "开源项目": 8
+        }
+      },
+      {
+        "id": 27,
+        "name": "Hacker News",
+        "kind": "community",
+        "url": "https://news.ycombinator.com/rss",
+        "channel": "全球科技",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:34+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:20:34+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 30,
+        "latest_published_at": "2026-12-02T01:56:11+00:00",
+        "dated_articles": 30,
+        "median_lag_hours": 10.16,
+        "duplicate_ratio": 0.23333333333333334,
+        "attributed_original_ratio": null,
+        "mean_score": 48.7,
+        "regions": {
+          "未标注": 30
+        },
+        "channels": {
+          "全球科技": 27,
+          "AI人工智能": 2,
+          "全球要闻": 1
+        }
+      },
+      {
+        "id": 28,
+        "name": "Reddit · 本地大模型",
+        "kind": "community",
+        "url": "https://www.reddit.com/r/LocalLLaMA/new/.rss",
+        "channel": "AI人工智能",
+        "fallback": "Hacker News",
+        "last_success": null,
+        "last_error": "连接或读取超时",
+        "next_fetch": "2026-12-02T03:25:41+00:00",
+        "attempts": 1,
+        "successes": 0,
+        "unchanged": 0,
+        "success_rate": 0.0,
+        "articles": 0,
+        "latest_published_at": null,
+        "dated_articles": 0,
+        "median_lag_hours": null,
+        "duplicate_ratio": null,
+        "attributed_original_ratio": null,
+        "mean_score": null,
+        "regions": {},
+        "channels": {}
+      },
+      {
+        "id": 29,
+        "name": "CoinDesk",
+        "kind": "media",
+        "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+        "channel": "数字货币",
+        "fallback": "CNBC · 国际",
+        "last_success": null,
+        "last_error": "ConnectError：连接、代理或 TLS 验证失败",
+        "next_fetch": "2026-12-02T03:25:33+00:00",
+        "attempts": 1,
+        "successes": 0,
+        "unchanged": 0,
+        "success_rate": 0.0,
+        "articles": 0,
+        "latest_published_at": null,
+        "dated_articles": 0,
+        "median_lag_hours": null,
+        "duplicate_ratio": null,
+        "attributed_original_ratio": null,
+        "mean_score": null,
+        "regions": {},
+        "channels": {}
+      },
+      {
+        "id": 30,
+        "name": "Eurogamer",
+        "kind": "media",
+        "url": "https://www.eurogamer.net/feed",
+        "channel": "游戏娱乐",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:36+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T04:10:36+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 60,
+        "latest_published_at": "2026-12-01T16:22:10+00:00",
+        "dated_articles": 60,
+        "median_lag_hours": 84.35,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 49.0,
+        "regions": {
+          "未标注": 58,
+          "北美": 2
+        },
+        "channels": {
+          "游戏娱乐": 60
+        }
+      },
+      {
+        "id": 31,
+        "name": "GDELT · 全球治理",
+        "kind": "aggregator",
+        "url": "https://api.gdeltproject.org/api/v2/doc/doc?query=%28diplomacy%20OR%20ceasefire%29&mode=artlist&maxrecords=30&timespan=24h&format=json",
+        "channel": "国际政治",
+        "fallback": "联合国新闻 · 全球",
+        "last_success": null,
+        "last_error": "连接或读取超时",
+        "next_fetch": "2026-12-02T03:25:42+00:00",
+        "attempts": 1,
+        "successes": 0,
+        "unchanged": 0,
+        "success_rate": 0.0,
+        "articles": 0,
+        "latest_published_at": null,
+        "dated_articles": 0,
+        "median_lag_hours": null,
+        "duplicate_ratio": null,
+        "attributed_original_ratio": null,
+        "mean_score": null,
+        "regions": {},
+        "channels": {}
+      },
+      {
+        "id": 32,
+        "name": "联合国新闻 · 中文",
+        "kind": "official",
+        "url": "https://news.un.org/feed/subscribe/zh/news/all/rss.xml",
+        "channel": "全球要闻",
+        "fallback": "联合国新闻 · 全球",
+        "last_success": "2026-12-02T03:10:37+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:37+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 30,
+        "latest_published_at": "2026-12-01T12:00:00+00:00",
+        "dated_articles": 30,
+        "median_lag_hours": 111.18,
+        "duplicate_ratio": 0.23333333333333334,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 60.1,
+        "regions": {
+          "北美": 1,
+          "未标注": 23,
+          "非洲": 1,
+          "中东": 3,
+          "欧洲": 2
+        },
+        "channels": {
+          "全球要闻": 26,
+          "AI人工智能": 4
+        }
+      },
+      {
+        "id": 33,
+        "name": "Al Jazeera · 全球",
+        "kind": "media",
+        "url": "https://www.aljazeera.com/xml/rss/all.xml",
+        "channel": "全球要闻",
+        "fallback": "联合国新闻 · 全球",
+        "last_success": "2026-12-02T03:10:38+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:38+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 25,
+        "latest_published_at": "2026-12-02T02:52:13+00:00",
+        "dated_articles": 25,
+        "median_lag_hours": 3.18,
+        "duplicate_ratio": 0.08,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 65.6,
+        "regions": {
+          "未标注": 19,
+          "中东": 4,
+          "欧洲": 1,
+          "拉丁美洲": 1
+        },
+        "channels": {
+          "全球要闻": 25
+        }
+      },
+      {
+        "id": 34,
+        "name": "CNA · 亚洲",
+        "kind": "media",
+        "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511",
+        "channel": "全球要闻",
+        "fallback": "中新网 · 国际",
+        "last_success": null,
+        "last_error": "连接或读取超时",
+        "next_fetch": "2026-12-02T03:25:46+00:00",
+        "attempts": 1,
+        "successes": 0,
+        "unchanged": 0,
+        "success_rate": 0.0,
+        "articles": 0,
+        "latest_published_at": null,
+        "dated_articles": 0,
+        "median_lag_hours": null,
+        "duplicate_ratio": null,
+        "attributed_original_ratio": null,
+        "mean_score": null,
+        "regions": {},
+        "channels": {}
+      },
+      {
+        "id": 35,
+        "name": "Agência Brasil",
+        "kind": "wire",
+        "url": "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml",
+        "channel": "全球要闻",
+        "fallback": "联合国新闻 · 全球",
+        "last_success": "2026-12-02T03:10:42+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:42+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 10,
+        "latest_published_at": "2026-12-02T00:37:00+00:00",
+        "dated_articles": 10,
+        "median_lag_hours": 4.24,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 67.0,
+        "regions": {
+          "未标注": 8,
+          "拉丁美洲": 1,
+          "中国": 1
+        },
+        "channels": {
+          "全球要闻": 10
+        }
+      },
+      {
+        "id": 36,
+        "name": "Africanews",
+        "kind": "media",
+        "url": "https://www.africanews.com/feed/rss",
+        "channel": "全球要闻",
+        "fallback": "Al Jazeera · 全球",
+        "last_success": "2026-12-02T03:10:44+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:44+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 50,
+        "latest_published_at": "2026-12-01T21:56:09+00:00",
+        "dated_articles": 50,
+        "median_lag_hours": 25.38,
+        "duplicate_ratio": 0.04,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 58.6,
+        "regions": {
+          "未标注": 37,
+          "非洲": 3,
+          "中东": 3,
+          "北美": 2,
+          "欧洲": 2,
+          "中国": 2,
+          "中国 / 亚洲": 1
+        },
+        "channels": {
+          "全球要闻": 50
+        }
+      },
+      {
+        "id": 37,
+        "name": "Hacker News · Algolia",
+        "kind": "community",
+        "url": "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=25&numericFilters=points%3E20",
+        "channel": "全球科技",
+        "fallback": "Hacker News",
+        "last_success": "2026-12-02T03:10:43+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:43+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 25,
+        "latest_published_at": "2026-12-02T00:52:21+00:00",
+        "dated_articles": 25,
+        "median_lag_hours": 6.16,
+        "duplicate_ratio": 0.2,
+        "attributed_original_ratio": null,
+        "mean_score": 49.9,
+        "regions": {
+          "未标注": 25
+        },
+        "channels": {
+          "全球科技": 25
+        }
+      },
+      {
+        "id": 38,
+        "name": "Cointelegraph",
+        "kind": "media",
+        "url": "https://cointelegraph.com/rss",
+        "channel": "数字货币",
+        "fallback": "CoinDesk",
+        "last_success": "2026-12-02T03:10:44+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:44+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 30,
+        "latest_published_at": "2026-12-02T01:42:59+00:00",
+        "dated_articles": 30,
+        "median_lag_hours": 16.93,
+        "duplicate_ratio": 0.03333333333333333,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 56.9,
+        "regions": {
+          "未标注": 24,
+          "欧洲": 2,
+          "中东": 1,
+          "北美": 1,
+          "中国": 2
+        },
+        "channels": {
+          "数字货币": 29,
+          "全球要闻": 1
+        }
+      },
+      {
+        "id": 39,
+        "name": "GitHub · Kimi",
+        "kind": "official",
+        "url": "https://api.github.com/repos/MoonshotAI/Kimi-K2/commits?per_page=8",
+        "channel": "开源项目",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:45+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T09:10:45+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 8,
+        "latest_published_at": "2025-10-31T03:23:46+00:00",
+        "dated_articles": 8,
+        "median_lag_hours": 11754.6,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.0,
+        "regions": {
+          "未标注": 8
+        },
+        "channels": {
+          "AI人工智能": 8
+        }
+      },
+      {
+        "id": 40,
+        "name": "GitHub · 智谱",
+        "kind": "official",
+        "url": "https://api.github.com/repos/zai-org/GLM-4.5/commits?per_page=8",
+        "channel": "开源项目",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:46+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T09:10:46+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 8,
+        "latest_published_at": "2026-02-01T08:28:10+00:00",
+        "dated_articles": 8,
+        "median_lag_hours": 7596.37,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.0,
+        "regions": {
+          "中国": 1,
+          "未标注": 7
+        },
+        "channels": {
+          "AI人工智能": 8
+        }
+      },
+      {
+        "id": 41,
+        "name": "GitHub · xAI SDK",
+        "kind": "official",
+        "url": "https://api.github.com/repos/xai-org/xai-sdk-python/releases/latest",
+        "channel": "开源项目",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:46+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T04:10:46+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 1,
+        "latest_published_at": "2026-10-23T19:47:17+00:00",
+        "dated_articles": 1,
+        "median_lag_hours": 943.39,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.0,
+        "regions": {
+          "未标注": 1
+        },
+        "channels": {
+          "AI人工智能": 1
+        }
+      },
+      {
+        "id": 42,
+        "name": "Meta · 技术新闻",
+        "kind": "official",
+        "url": "https://about.fb.com/news/feed/",
+        "channel": "全球科技",
+        "fallback": "IT之家",
+        "last_success": "2026-12-02T03:10:46+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:20:46+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 10,
+        "latest_published_at": "2026-12-01T15:00:37+00:00",
+        "dated_articles": 10,
+        "median_lag_hours": 195.18,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 52.5,
+        "regions": {
+          "未标注": 8,
+          "亚洲": 2
+        },
+        "channels": {
+          "全球科技": 10
+        }
+      },
+      {
+        "id": 43,
+        "name": "新华网 · 国际",
+        "kind": "wire",
+        "url": "https://www.news.cn/world/",
+        "channel": "国际政治",
+        "fallback": "中新网 · 国际",
+        "last_success": "2026-12-02T03:10:47+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:47+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 3,
+        "latest_published_at": "2026-12-01T16:00:00+00:00",
+        "dated_articles": 3,
+        "median_lag_hours": 11.18,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 61.0,
+        "regions": {
+          "中国": 1,
+          "北美": 1,
+          "北美 / 中东": 1
+        },
+        "channels": {
+          "国际政治": 3
+        }
+      },
+      {
+        "id": 44,
+        "name": "DeepSeek · API 更新日志",
+        "kind": "official",
+        "url": "https://api-docs.deepseek.com/zh-cn/updates/",
+        "channel": "AI人工智能",
+        "fallback": "GitHub · DeepSeek",
+        "last_success": "2026-12-02T03:10:47+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:15:47+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 17,
+        "latest_published_at": "2026-11-12T16:00:00+00:00",
+        "dated_articles": 17,
+        "median_lag_hours": 8795.18,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 55.9,
+        "regions": {
+          "未标注": 17
+        },
+        "channels": {
+          "AI人工智能": 17
+        }
+      },
+      {
+        "id": 45,
+        "name": "GitHub · Qwen Code",
+        "kind": "official",
+        "url": "https://api.github.com/repos/QwenLM/qwen-code/releases?per_page=10",
+        "channel": "AI人工智能",
+        "fallback": "GitHub · 通义千问",
+        "last_success": "2026-12-02T03:10:48+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:48+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 5,
+        "latest_published_at": "2026-12-02T00:53:22+00:00",
+        "dated_articles": 5,
+        "median_lag_hours": 56.23,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 64.0,
+        "regions": {
+          "未标注": 5
+        },
+        "channels": {
+          "AI人工智能": 5
+        }
+      },
+      {
+        "id": 46,
+        "name": "GitHub · Kimi Code",
+        "kind": "official",
+        "url": "https://api.github.com/repos/MoonshotAI/kimi-code/releases/latest",
+        "channel": "AI人工智能",
+        "fallback": "GitHub · Kimi",
+        "last_success": "2026-12-02T03:10:48+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:48+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 1,
+        "latest_published_at": "2026-11-26T11:54:52+00:00",
+        "dated_articles": 1,
+        "median_lag_hours": 135.27,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 58.0,
+        "regions": {
+          "未标注": 1
+        },
+        "channels": {
+          "AI人工智能": 1
+        }
+      },
+      {
+        "id": 47,
+        "name": "GitHub · 智谱 ZCode",
+        "kind": "official",
+        "url": "https://api.github.com/repos/zai-org/ZCode/releases?per_page=10",
+        "channel": "AI人工智能",
+        "fallback": "GitHub · 智谱",
+        "last_success": "2026-12-02T03:10:48+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:48+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 5,
+        "latest_published_at": "2026-11-23T08:14:37+00:00",
+        "dated_articles": 5,
+        "median_lag_hours": 664.5,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 53.0,
+        "regions": {
+          "未标注": 5
+        },
+        "channels": {
+          "AI人工智能": 5
+        }
+      },
+      {
+        "id": 48,
+        "name": "韩联社 · 韩国",
+        "kind": "wire",
+        "url": "https://en.yna.co.kr/RSS/news.xml",
+        "channel": "全球要闻",
+        "fallback": "CNA · 亚洲",
+        "last_success": "2026-12-02T03:10:51+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:51+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 60,
+        "latest_published_at": "2026-12-02T03:06:11+00:00",
+        "dated_articles": 60,
+        "median_lag_hours": 4.18,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 66.8,
+        "regions": {
+          "未标注": 29,
+          "中国 / 亚洲": 9,
+          "中国": 6,
+          "北美": 5,
+          "亚洲": 11
+        },
+        "channels": {
+          "全球要闻": 58,
+          "AI人工智能": 2
+        }
+      },
+      {
+        "id": 49,
+        "name": "每日新闻 · 日本",
+        "kind": "media",
+        "url": "https://mainichi.jp/english/rss/etc/english_latest.rss",
+        "channel": "全球要闻",
+        "fallback": "CNA · 亚洲",
+        "last_success": null,
+        "last_error": "连接或读取超时",
+        "next_fetch": "2026-12-02T03:25:56+00:00",
+        "attempts": 1,
+        "successes": 0,
+        "unchanged": 0,
+        "success_rate": 0.0,
+        "articles": 0,
+        "latest_published_at": null,
+        "dated_articles": 0,
+        "median_lag_hours": null,
+        "duplicate_ratio": null,
+        "attributed_original_ratio": null,
+        "mean_score": null,
+        "regions": {},
+        "channels": {}
+      },
+      {
+        "id": 50,
+        "name": "NDTV · 印度",
+        "kind": "media",
+        "url": "https://feeds.feedburner.com/ndtvnews-india-news",
+        "channel": "全球要闻",
+        "fallback": "BBC World",
+        "last_success": "2026-12-02T03:10:50+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:50+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 20,
+        "latest_published_at": "2026-12-02T02:52:08+00:00",
+        "dated_articles": 20,
+        "median_lag_hours": 3.48,
+        "duplicate_ratio": 0.0,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 63.4,
+        "regions": {
+          "未标注": 16,
+          "亚洲": 4
+        },
+        "channels": {
+          "全球要闻": 20
+        }
+      },
+      {
+        "id": 51,
+        "name": "Times of Israel · 中东",
+        "kind": "media",
+        "url": "https://www.timesofisrael.com/feed/",
+        "channel": "国际政治",
+        "fallback": "联合国新闻 · 全球",
+        "last_success": "2026-12-02T03:10:50+00:00",
+        "last_error": "",
+        "next_fetch": "2026-12-02T03:25:50+00:00",
+        "attempts": 1,
+        "successes": 1,
+        "unchanged": 0,
+        "success_rate": 1.0,
+        "articles": 15,
+        "latest_published_at": "2026-12-02T02:58:02+00:00",
+        "dated_articles": 15,
+        "median_lag_hours": 6.71,
+        "duplicate_ratio": 0.06666666666666667,
+        "attributed_original_ratio": 1.0,
+        "mean_score": 63.4,
+        "regions": {
+          "中国 / 亚洲": 1,
+          "中东": 4,
+          "未标注": 10
+        },
+        "channels": {
+          "全球要闻": 1,
+          "国际政治": 14
+        }
+      },
+      {
+        "id": 52,
+        "name": "CNA · 综合",
+        "kind": "media",
+        "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml",
+        "channel": "全球要闻",
+        "fallback": "韩联社 · 韩国",
+        "last_success": null,
+        "last_error": "连接或读取超时",
+        "next_fetch": "2026-12-02T03:25:58+00:00",
+        "attempts": 1,
+        "successes": 0,
+        "unchanged": 0,
+        "success_rate": 0.0,
+        "articles": 0,
+        "latest_published_at": null,
+        "dated_articles": 0,
+        "median_lag_hours": null,
+        "duplicate_ratio": null,
+        "attributed_original_ratio": null,
+        "mean_score": null,
+        "regions": {},
+        "channels": {}
+      }
+    ]
+  }
+}

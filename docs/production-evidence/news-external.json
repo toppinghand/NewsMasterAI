@@ -1,0 +1,703 @@
+{
+  "split": "external",
+  "articles": {
+    "3": {
+      "title": "COP31: Ambition goes missing as fossil fuel language drops from draft deal",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168839",
+      "summary": "A cat named Ambition went missing again at COP31 on Thursday. While activists delivered the message with humour, it reflected a serious concern: explicit references to moving away from fossil fuels had disappeared from the latest draft climate agreement. On the eve of the summit's scheduled close, ministers and the Presidency were still trying to bridge sharp differences as civil society groups pressed for stronger a",
+      "published_at": "2026-11-19T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 3
+    },
+    "4": {
+      "title": "‘Losing the battle’: AI hands predators new ways to target children",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168841",
+      "summary": "Artificial intelligence (AI) is handing predators and criminal groups new ways to groom, extort and exploit children, while efforts to protect them are failing to keep pace, senior UN officials warned on Thursday.",
+      "published_at": "2026-11-19T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 4
+    },
+    "7": {
+      "title": "货币基金组织总裁：人工智能将成为影响全球竞争力和经济增长的重要因素",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143226",
+      "summary": "国际货币基金组织总裁格奥尔基耶娃周四在中国深圳举行的2026年亚太经合组织经济领导人会议上表示，人工智能正在对全球经济增长产生实质性影响，将成为影响中期竞争力、生产率和经济增长的重要因素。她同时指出，全球通胀上升、公共债务增加以及结构性改革滞后等问题仍对经济前景构成挑战，各国需要加快采取政策行动。",
+      "published_at": "2026-11-19T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 7
+    },
+    "8": {
+      "title": "粮农组织：全球粮食供应总体充裕 但市场风险和粮食安全挑战加剧",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143227",
+      "summary": "联合国粮食及农业组织周四发布最新一期《粮食展望》报告指出，全球农产品供应总体充裕，特别是小麦和粗粮，但大米、食糖和植物油的供需平衡趋于紧张。天气变化、物流中断和政策不确定性正增加全球粮食市场风险。同日，粮农组织总干事屈冬玉呼吁加强国际合作，将粮食安全纳入预防和解决冲突的外交努力。",
+      "published_at": "2026-11-19T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 8
+    },
+    "9": {
+      "title": "COP31：最新协议草案删去摆脱化石燃料相关表述",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143229",
+      "summary": "第31届联合国气候变化大会原定闭幕前夕，最新协议草案删去了逐步摆脱化石燃料的明确表述，引发民间团体不满。各方周四继续就资金、适应和公正转型等关键议题磋商，力争在周五前弥合分歧。",
+      "published_at": "2026-11-19T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 9
+    },
+    "11": {
+      "title": "联合国警告：人工智能正被用于诱骗和剥削儿童",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143231",
+      "summary": "联合国周四警告，人工智能正被侵害者和犯罪团伙用于诱骗、勒索和剥削儿童，而相应保护措施未能跟上技术发展的步伐。",
+      "published_at": "2026-11-19T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 11
+    },
+    "12": {
+      "title": "【专题报道 | 前方视野】从“丢弃”迈向“循环“时代：零废弃物议程试图打开气候行动的新突破口",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143233",
+      "summary": "在联合国气候变化大会的谈判大厅里，焦点往往集中在能源转型、气候融资和减排目标上。然而，正在土耳其安塔利亚举行的第31届气候变化大会凸显了气候行动中一个长期被低估的领域：通过减少废弃物和推动循环经济来实现减排，这些举措正在成为减缓全球变暖见效快、成本低且极具现实可行性的突破口之一。",
+      "published_at": "2026-11-19T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 12
+    },
+    "13": {
+      "id": 13,
+      "title": "Federal Reserve Board issues enforcement action with former employee of First Security Bancorp",
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/enforcement20261119a.htm",
+      "summary": "Federal Reserve Board issues enforcement action with former employee of First Security Bancorp",
+      "author": "",
+      "published_at": "2026-11-19T16:00:00+00:00",
+      "updated_at": null,
+      "published_precision": "instant",
+      "source_id": 10,
+      "source": "美联储 · 新闻稿",
+      "kind": "official",
+      "source_url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "channel": "全球财经",
+      "adapter": "rss"
+    },
+    "15": {
+      "title": "COP31: Countries demand stronger climate deal amid deadlock in Antalya",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168845",
+      "summary": "A group of countries from Europe, Africa, Latin America and the Pacific has challenged the proposed COP31 agreement, demanding explicit action on fossil fuels and stronger climate finance. With the summit due to close on Friday, tensions are rising as activists warn the talks are headed for failure, and negotiators search for a deal that nearly 200 governments can accept.",
+      "published_at": "2026-11-20T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 15
+    },
+    "16": {
+      "title": "WFP plans to assist 91 million in 2027 as hunger crisis deepens",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168846",
+      "summary": "The World Food Programme (WFP) will require $12.1 billion to assist 91 million people next year but warned that millions more will go hungry as funding shortfalls continue and another global food crisis looms.",
+      "published_at": "2026-11-20T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 16
+    },
+    "17": {
+      "title": "Shattered playgrounds and freezing classrooms: Inside Ukraine’s deadliest year for children",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168847",
+      "summary": "Amid the ruins of a twice-bombed Kyiv kindergarten as a day-long power cut continued, the UN Children’s Fund (UNICEF) on Friday highlighted the dangers to youngsters enduring another brutal winter in Ukraine, as child casualty numbers rise to record levels.",
+      "published_at": "2026-11-20T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 17
+    },
+    "18": {
+      "title": "West Bank: Record settler attacks mar olive harvest as UN urges Israel to protect farmers",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168849",
+      "summary": "Israeli settlers have carried out more than 400 attacks causing casualties or property damage during this year’s olive harvest in the occupied West Bank – more than in any previous season, UN agencies and humanitarian NGOs said on Friday.",
+      "published_at": "2026-11-20T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 18
+    },
+    "21": {
+      "title": "COP31原定闭幕日到来，多国要求明确摆脱化石燃料并加强资金支持",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143235",
+      "summary": "周五是第31届联合国气候变化大会原定闭幕日，来自欧洲、非洲、拉丁美洲和太平洋地区的多个国家联合要求修改协议草案，明确逐步摆脱化石燃料的行动方向，并加强气候资金支持。谈判代表仍在努力寻找近200个国家都能接受的方案。",
+      "published_at": "2026-11-20T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 21
+    },
+    "22": {
+      "title": "支离破碎的游乐场和冰冷的教室：乌克兰儿童遭遇最惨重的一年",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143238",
+      "summary": "在基辅一所两度遭轰炸的幼儿园废墟中，停电已持续一整天。联合国儿童基金会周五指出，随着儿童伤亡人数攀升至创纪录水平，在乌克兰度过又一个严酷冬天的儿童正面临巨大危险。",
+      "published_at": "2026-11-20T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 22
+    },
+    "23": {
+      "title": "粮食署计划2027年援助9100万人",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143240",
+      "summary": "世界粮食计划署周五表示，计划在2027年为9100万人提供援助，需要121亿美元资金。该机构警告，资金持续短缺将使更多人陷入饥饿，新一轮全球粮食危机可能正在逼近。",
+      "published_at": "2026-11-20T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 23
+    },
+    "24": {
+      "title": "约旦河西岸：定居者袭击事件创纪录 联合国敦促以色列保护农民",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143241",
+      "summary": "联合国机构和人道主义非政府组织周五表示，在今年被占领的约旦河西岸橄榄收获季期间，以色列定居者发动了400多次袭击，造成人员伤亡或财产损失——这一数字超过了以往任何一个收获季。",
+      "published_at": "2026-11-20T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 24
+    },
+    "27": {
+      "id": 27,
+      "title": "Federal Reserve Board releases results from survey of senior financial officers at banks about their strategies and practices for managing reserve balances",
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/other20261120a.htm",
+      "summary": "Federal Reserve Board releases results from survey of senior financial officers at banks about their strategies and practices for managing reserve balances",
+      "author": "",
+      "published_at": "2026-11-20T15:00:00+00:00",
+      "updated_at": null,
+      "published_precision": "instant",
+      "source_id": 10,
+      "source": "美联储 · 新闻稿",
+      "kind": "official",
+      "source_url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "channel": "全球财经",
+      "adapter": "rss"
+    },
+    "28": {
+      "id": 28,
+      "title": "Federal Reserve announces College Fed Challenge winners",
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/other20261120b.htm",
+      "summary": "Federal Reserve announces College Fed Challenge winners",
+      "author": "",
+      "published_at": "2026-11-20T21:15:00+00:00",
+      "updated_at": null,
+      "published_precision": "instant",
+      "source_id": 10,
+      "source": "美联储 · 新闻稿",
+      "kind": "official",
+      "source_url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "channel": "全球财经",
+      "adapter": "rss"
+    },
+    "33": {
+      "title": "COP31 ends without climate pact as UN chief warns there is ‘no ambiguity in the science’",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168855",
+      "summary": "COP31 ended on Sunday without a climate pact after negotiators failed to overcome divisions over fossil fuels, bringing two weeks of talks and two days of overtime to a close that UN Secretary-General António Guterres described as a “deeply disappointing” setback.",
+      "published_at": "2026-11-22T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 33
+    },
+    "35": {
+      "title": "COP31气候谈判无果而终：古特雷斯警告“科学不容置疑”",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143246",
+      "summary": "经过两周密集谈判和两天加时磋商，第三十一届联合国气候变化大会周日在土耳其安塔利亚落下帷幕。由于各方围绕化石燃料问题分歧严重，谈判陷入僵局，最终未能就气候协议达成共识。",
+      "published_at": "2026-11-22T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 35
+    },
+    "38": {
+      "title": "Libya: UN mission urges probe into Benghazi port attacks",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168857",
+      "summary": "The UN Support Mission in Libya (UNSMIL) has called for an independent investigation into attacks carried out at Benghazi port and off the coast of the eastern city on Sunday.",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 38
+    },
+    "39": {
+      "title": "Heavy fighting in Ituri traps DR Congo Ebola responders: WHO",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168858",
+      "summary": "Heavy fighting near a hospital in Ituri province in the Democratic Republic of the Congo (DRC) has disrupted the vital work of Ebola responders and forced emergency teams to take cover for more than 24 hours.",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 39
+    },
+    "40": {
+      "title": "Security Council LIVE: Winter attacks on Ukraine's power grid and Black Sea shipping threaten lives and global food supplies",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168859",
+      "summary": "As winter sets in, the Security Council held a high stakes meeting Monday to discuss how Russian attacks on Ukraine's energy grid are leaving civilians without heat, power and water. It will also look at how strikes on Black Sea shipping threaten grain supplies to import-dependent countries far from the war’s frontline.",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 40
+    },
+    "41": {
+      "title": "UN chief urges talks on global AI safety framework, warns of historic shift in power",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168861",
+      "summary": "UN Secretary-General António Guterres on Monday called on Member States to begin discussions on a multilateral framework for managing the risks of artificial intelligence (AI), warning that the technology is driving “the biggest transfer of power in the history of humankind”.",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 41
+    },
+    "44": {
+      "title": "安理会讨论乌克兰局势：袭击加剧平民苦难，黑海粮食运输受阻",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143250",
+      "summary": "联合国负责政治事务的副秘书长迪卡洛、世界粮食计划署执行主任林德伯格和联合国开发计划署署长德克罗周一在安理会就乌克兰局势作通报，指出俄罗斯对乌克兰能源及其他民用基础设施的持续袭击，正在加剧平民苦难，随着冬季临近，供电、供暖和供水中断带来的人道主义风险进一步上升。与此同时，黑海地区的袭击持续威胁粮食运输，影响全球粮食安全。",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 44
+    },
+    "45": {
+      "title": "利比亚：联合国特派团敦促对班加西港口袭击事件展开调查",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143251",
+      "summary": "联合国利比亚支助团呼吁对周日发生在东部城市班加西港口及近海的袭击事件展开独立调查。",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 45
+    },
+    "46": {
+      "title": "世卫组织：伊图里省激烈交火致使刚果（金）埃博拉防疫人员受困",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143252",
+      "summary": "刚果民主共和国（刚果（金））伊图里省一家医院附近爆发的激烈交火，打乱了埃博拉防疫人员的重要工作，并迫使应急团队躲藏了超过24小时。",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 46
+    },
+    "47": {
+      "title": "古特雷斯呼吁就全球人工智能安全框架展开磋商，警告将出现历史性的权力转移",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143254",
+      "summary": "联合国秘书长古特雷斯周一呼吁各会员国就管理人工智能风险的多边框架展开讨论，并警告称这项技术正在推动“人类历史上最大的权力转移”。",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 47
+    },
+    "48": {
+      "title": "古特雷斯：必须将声援巴勒斯坦人民付诸行动 推动实现“两国方案”",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143255",
+      "summary": "联合国秘书长古特雷斯周一通过常务副秘书长阿明娜·穆罕默德在纪念“声援巴勒斯坦人民国际日”特别会议上宣读的讲话指出，巴勒斯坦人民有权享有尊严、正义和自决。国际社会必须将声援转化为实际行动，结束巴勒斯坦人民的苦难。",
+      "published_at": "2026-11-23T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 48
+    },
+    "49": {
+      "id": 49,
+      "title": "Philip R. Lane: Climate change and monetary policy",
+      "url": "https://www.ecb.europa.eu//press/key/date/2026/html/ecb.sp261123~b5816801a0.en.pdf",
+      "summary": "",
+      "author": "",
+      "published_at": "2026-11-23T14:30:00+00:00",
+      "updated_at": null,
+      "published_precision": "instant",
+      "source_id": 11,
+      "source": "欧洲央行",
+      "kind": "official",
+      "source_url": "https://www.ecb.europa.eu/rss/press.html",
+      "channel": "全球财经",
+      "adapter": "rss"
+    },
+    "50": {
+      "id": 50,
+      "title": "Boris Vujčić: Resilience in an age of shocks: lessons from central and eastern Europe",
+      "url": "https://www.ecb.europa.eu//press/key/date/2026/html/ecb.sp261124~17928e5456.en.html",
+      "summary": "",
+      "author": "",
+      "published_at": "2026-11-24T11:00:00+00:00",
+      "updated_at": null,
+      "published_precision": "instant",
+      "source_id": 11,
+      "source": "欧洲央行",
+      "kind": "official",
+      "source_url": "https://www.ecb.europa.eu/rss/press.html",
+      "channel": "全球财经",
+      "adapter": "rss"
+    },
+    "51": {
+      "title": "Five women killed every hour by partners or family members",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168863",
+      "summary": "Some 47,000 women and girls were killed by intimate partners or family members in 2025 – five every hour – according to new UN figures published on Tuesday.",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 51
+    },
+    "52": {
+      "title": "Colombia: Guterres urges renewed commitment to landmark peace deal",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168864",
+      "summary": "UN Secretary-General António Guterres has commended Colombia for progress achieved in the decade since a landmark accord known as the Final Peace Agreement ended more than 50 years of insurgency but stressed the need to fully implement its provisions.",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 52
+    },
+    "53": {
+      "title": "DR Congo: Concern for trapped Ebola workers as violence against women and girls deepens",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168865",
+      "summary": "Staff from the World Health Organization (WHO) and Ebola responders remain trapped in a hospital in Ituri province, Democratic Republic of the Congo (DRC), as heavy fighting continues in the vicinity, the UN agency said in an update on Tuesday.",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 53
+    },
+    "54": {
+      "title": "Security Council LIVE: Can conflict resolution keep pace as AI and drones reshape war?",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168866",
+      "summary": "When the UN was founded in 1945, computers, the internet and satellites were the stuff of science fiction. Today, artificial intelligence (AI) is already assisting in targeting, drones are reshaping warfare and disinformation is spreading in unprecedented ways, fuelling record levels of conflict. The Security Council on Tuesday is weighing these changes, with UN chief António Guterres telling ambassadors, “killer rob",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 54
+    },
+    "55": {
+      "title": "Decades of gains against AIDS could unravel as HIV funding dries up",
+      "url": "https://news.un.org/feed/view/en/story/2026/11/1168869",
+      "summary": "Decades of progress against AIDS, one of the greatest public health achievements in history, could go into reverse as international HIV funding is cut and campaigns against human rights and gender equality gain ground, the UN agency devoted to ending the pandemic warned Tuesday in a new report.",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 1,
+      "source": "联合国新闻 · 全球",
+      "id": 55
+    },
+    "57": {
+      "title": "全球抗艾滋病进展面临威胁 资金削减可能导致疫情卷土重来",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143257",
+      "summary": "联合国艾滋病规划署周二发布最新报告指出，国际艾滋病防治资金削减、预防项目中断以及社区服务机构关闭，正在威胁数十年来全球抗击艾滋病取得的进展。如果各国无法弥补资金缺口、保障重点人群获得预防和治疗服务，艾滋病疫情可能再次蔓延。",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 57
+    },
+    "58": {
+      "title": "安理会聚焦人工智能军事应用 古特雷斯和红十字国际委员会呼吁加强国际规范",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143258",
+      "summary": "联合国秘书长古特雷斯周二在安理会关于“技术快速变革时代下的冲突解决”高级别公开辩论会上警告称，人工智能正在进入战场，并带来自主武器、虚假信息和技术竞争等一系列和平与安全风险。他强调，人类必须始终掌握涉及生死的决策权，不能允许人工智能成为规避问责的借口，并呼吁紧急启动谈判，制定关于致命自主武器系统的具有法律约束力的文书。",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 58
+    },
+    "59": {
+      "title": "哥伦比亚和平协议签署十周年 古特雷斯呼吁加快落实关键进程",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143260",
+      "summary": "联合国秘书长古特雷斯周二通过发言人发表声明，在哥伦比亚政府与前哥伦比亚革命武装力量-人民军签署《最终和平协议》十周年之际，对协议框架下为哥伦比亚人民开辟更加和平、包容和安全的未来所取得的成就表示深切赞赏。",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 59
+    },
+    "60": {
+      "title": "世卫组织总干事谭德塞访问古巴 宣布提供200万美元疫苗支持及医疗设备",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143261",
+      "summary": "世界卫生组织总干事谭德塞周二在对古巴进行正式访问期间宣布提供200万美元，用于加强古巴国家免疫工作，并向当地医疗机构提供必要的医疗设备。",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 60
+    },
+    "61": {
+      "title": "美国华盛顿州报告3例人感染H5N1禽流感病例 其中1人死亡",
+      "url": "https://news.un.org/feed/view/zh/story/2026/11/1143262",
+      "summary": "世界卫生组织周二发布疫情通报称，美国华盛顿州报告3例经实验室确诊的甲型H5N1禽流感病毒人类感染病例，其中包括1例死亡病例。这是全球首例因接触受感染奶牛或相关受污染环境而导致的死亡病例。",
+      "published_at": "2026-11-24T12:00:00+00:00",
+      "published_precision": "instant",
+      "updated_at": null,
+      "author": "",
+      "source_id": 32,
+      "source": "联合国新闻 · 中文",
+      "id": 61
+    },
+    "62": {
+      "id": 62,
+      "title": "Minutes of the Board's discount rate meetings on October 19 and October 28, 2026",
+      "url": "https://www.federalreserve.gov/newsevents/pressreleases/monetary20261124a.htm",
+      "summary": "Minutes of the Board's discount rate meetings on October 19 and October 28, 2026",
+      "author": "",
+      "published_at": "2026-11-24T19:00:00+00:00",
+      "updated_at": null,
+      "published_precision": "instant",
+      "source_id": 10,
+      "source": "美联储 · 新闻稿",
+      "kind": "official",
+      "source_url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "channel": "全球财经",
+      "adapter": "rss"
+    }
+  },
+  "pairs": [
+    {
+      "first": 3,
+      "second": 9,
+      "same": true,
+      "rationale": "同一版COP31协议草案删除化石燃料措辞"
+    },
+    {
+      "first": 4,
+      "second": 11,
+      "same": true,
+      "rationale": "联合国关于AI被用于剥削儿童的同一警告"
+    },
+    {
+      "first": 15,
+      "second": 21,
+      "same": true,
+      "rationale": "原定闭幕日各国要求强化气候协议"
+    },
+    {
+      "first": 17,
+      "second": 22,
+      "same": true,
+      "rationale": "同一报道聚焦乌克兰儿童当年死伤和寒冷学校"
+    },
+    {
+      "first": 16,
+      "second": 23,
+      "same": true,
+      "rationale": "粮食署发布2027年9100万人援助目标"
+    },
+    {
+      "first": 18,
+      "second": 24,
+      "same": true,
+      "rationale": "定居者袭击西岸橄榄收获季，联合国要求保护农民"
+    },
+    {
+      "first": 33,
+      "second": 35,
+      "same": true,
+      "rationale": "COP31无协议收场与秘书长表态"
+    },
+    {
+      "first": 38,
+      "second": 45,
+      "same": true,
+      "rationale": "利比亚特派团呼吁调查班加西港口袭击"
+    },
+    {
+      "first": 39,
+      "second": 46,
+      "same": true,
+      "rationale": "世卫报告伊图里交火导致埃博拉防疫人员受困"
+    },
+    {
+      "first": 40,
+      "second": 44,
+      "same": true,
+      "rationale": "安理会讨论乌克兰电网及黑海粮运受袭"
+    },
+    {
+      "first": 41,
+      "second": 47,
+      "same": true,
+      "rationale": "秘书长呼吁就全球AI安全框架谈判的同一讲话"
+    },
+    {
+      "first": 55,
+      "second": 57,
+      "same": true,
+      "rationale": "资金削减威胁抗艾滋病进展的同一警示"
+    },
+    {
+      "first": 52,
+      "second": 59,
+      "same": true,
+      "rationale": "同一哥伦比亚和平协议十周年呼吁"
+    },
+    {
+      "first": 54,
+      "second": 58,
+      "same": true,
+      "rationale": "同场安理会会议讨论人工智能、战争和规范"
+    },
+    {
+      "first": 3,
+      "second": 12,
+      "same": false,
+      "rationale": "谈判草案和零废弃议程报道"
+    },
+    {
+      "first": 4,
+      "second": 7,
+      "same": false,
+      "rationale": "剥削儿童警告和国际货币基金组织经济分析"
+    },
+    {
+      "first": 16,
+      "second": 8,
+      "same": false,
+      "rationale": "粮食署援助计划与粮农组织市场评估"
+    },
+    {
+      "first": 17,
+      "second": 40,
+      "same": false,
+      "rationale": "乌克兰儿童伤亡专题与另一场安理会黑海航运会议"
+    },
+    {
+      "first": 18,
+      "second": 45,
+      "same": false,
+      "rationale": "约旦河西岸袭击与利比亚港口袭击"
+    },
+    {
+      "first": 38,
+      "second": 40,
+      "same": false,
+      "rationale": "利比亚港口调查和乌克兰航运各自单独处理"
+    },
+    {
+      "first": 39,
+      "second": 60,
+      "same": false,
+      "rationale": "刚果（金）埃博拉救援与向古巴支持疫苗"
+    },
+    {
+      "first": 41,
+      "second": 58,
+      "same": false,
+      "rationale": "全球AI安全框架讲话与安理会关于AI军事应用的另一场会议"
+    },
+    {
+      "first": 51,
+      "second": 53,
+      "same": false,
+      "rationale": "全球亲密关系杀害女性统计与刚果（金）具体安全局势"
+    },
+    {
+      "first": 55,
+      "second": 61,
+      "same": false,
+      "rationale": "艾滋病防治资金和华盛顿禽流感病例"
+    },
+    {
+      "first": 52,
+      "second": 48,
+      "same": false,
+      "rationale": "哥伦比亚和平协议与巴以两国方案"
+    },
+    {
+      "first": 27,
+      "second": 28,
+      "same": false,
+      "rationale": "同日美联储银行调查与高校比赛获奖名单"
+    },
+    {
+      "first": 49,
+      "second": 50,
+      "same": false,
+      "rationale": "欧洲央行不同讲者的气候政策和危机韧性讲话"
+    },
+    {
+      "first": 13,
+      "second": 62,
+      "same": false,
+      "rationale": "美联储个别执法与贴现利率会议纪要"
+    }
+  ]
+}

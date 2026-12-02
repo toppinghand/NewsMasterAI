@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
+import json
 import os
 from pathlib import Path
 import re
@@ -81,6 +82,19 @@ def snapshot():
     return target
 
 
+def _test_floor(marker):
+    if not marker.exists():
+        return 0
+    value = marker.read_text(encoding="ascii").strip()
+    if value in ("", "1"):  # 兼容旧版唯一的恢复标志。
+        return 0
+    data = json.loads(value)
+    floor = data["test_floor_micros"]
+    if type(floor) is not int or floor < 0:
+        raise ValueError("快照恢复标记的验收预算无效")
+    return floor
+
+
 def restore(path):
     """调用者须占有单实例锁。本地旧库在还原前保留单独快照。"""
     path = Path(path).resolve(strict=True)
@@ -88,15 +102,23 @@ def restore(path):
     if path == target.resolve() or not path.is_file():
         raise ValueError("应选择独立的数据库快照文件")
     safety = None
+    marker = db.DATA_DIR / "restore.pending"
+    floor = _test_floor(marker)
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as source:
         inspect_snapshot(source)
         if target.exists():
             safety = snapshot()
+            from . import intelligence_store
+
+            with db.read() as conn:
+                floor = max(floor, intelligence_store.test_usage(conn))
         db.DATA_DIR.mkdir(parents=True, exist_ok=True)
-        with (db.DATA_DIR / "restore.pending").open("w", encoding="ascii") as fence:
-            fence.write("1")
+        pending = marker.with_suffix(".next")
+        with pending.open("w", encoding="ascii") as fence:
+            json.dump({"test_floor_micros": floor}, fence)
             fence.flush()
             os.fsync(fence.fileno())
+        os.replace(pending, marker)
         with closing(sqlite3.connect(target, timeout=12)) as dest:
             source.backup(dest)
             inspect_snapshot(dest)
@@ -116,11 +138,12 @@ def finish_restore():
     marker = db.DATA_DIR / "restore.pending"
     if not marker.exists():
         return
+    floor = _test_floor(marker)
     # 启动时也检查该标志。覆盖数据后突然断电，不会在下次启动时重放外发。
     with db.write() as c:
         from . import intelligence
 
-        intelligence.fence_after_restore(c)
+        intelligence.fence_after_restore(c, test_floor_micros=floor)
         audit(c, "已恢复快照；重新启用外部调用前请核对账户余额与推送历史")
     marker.unlink(missing_ok=True)
 
@@ -246,6 +269,7 @@ RETENTION = """SELECT e.id FROM events e WHERE julianday(e.updated_at)<julianday
     AND coalesce(e.feedback,'')='' AND e.tags='[]'
     AND e.id!=coalesce((SELECT event_id FROM articles ORDER BY id DESC LIMIT 1),-1)
     AND NOT EXISTS(SELECT 1 FROM tracking_matches m WHERE m.event_id=e.id)
+    AND NOT EXISTS(SELECT 1 FROM news_event_edits h WHERE h.target_id=e.id OR h.other_id=e.id)
     AND NOT EXISTS(SELECT 1 FROM ai_analyses x WHERE x.event_id=e.id)
     AND NOT EXISTS(SELECT 1 FROM api_usage u WHERE u.event_id=e.id)
     AND NOT EXISTS(SELECT 1 FROM digests d,json_each(d.items_json) j WHERE json_extract(j.value,'$.id')=e.id)

@@ -47,6 +47,16 @@ flowchart LR
 
 ## 迁移与扩展
 
+2026-12-02 上线前升级增加以下边界。
+
+| 模块 | 运行行为与数据 |
+| --- | --- |
+| credentials、windows_vault、local_session | 服务地址、密钥、绑定版本存为同一条 Windows 用户凭据，每个数据目录独立命名。敏感写入校验回环、Host、Origin、同源会话及 CSRF 令牌。签发会话时核对客户端 TCP 连接所属 Windows 用户。普通业务库仅保存绑定摘要和测试状态。 |
+| intelligence_catalog、intelligence_batches、intelligence_store | 账户目录与官方费率、能力取交集。首次自动授权记下报道和简报水位，历史任务独立预览和授权，记录事件修订与批次封顶。新旧工作项共用预留和结果账本。 |
+| first_run、ai_analyses.provenance | app_settings 保存十步进度。每个事件修订独立标记实际传输来源与预算决策。旧结果回填 legacy，模拟传输标 adapter。 |
+| news_facts、news_edits、news_quality | 事实特征用于聚类，人工合并和拆分保留变更记录。归档清理保护涉及整理的事件。source_fetch_days 记录每天实际抓取尝试与成功次数。 |
+| observations、scheduler | 工作进程约每五分钟记录 CPU、RSS、队列、数据库大小及增量计数。按小时刷新三个滚动窗口，按北京时间日期保留报告。跨进程或间隔过长的区段计为缺测。 |
+
 数据库结构通过 init 中的幂等 DDL 和版本检查建立，遇到新于程序的数据库版本会停止。扩充旧表的功能应提供保留数据的列迁移并补测试。应用层统一从 db 模块获得短生命周期连接；全文索引、PRAGMA、SQLite 日期和冲突语法在转为 PostgreSQL 前需替换并做迁移验收。事件搜索收口于 news.list_events，可扩展候选事件检索并继续复用原有筛选、来源核验及详情端点。通知接入遵循 NotificationProvider 协议。
 
 有关联的历史事件通过 news_related.RelatedIndex 协议查找。默认实现使用索引中的双语实体和产品特征；后续语义索引可以实现该协议，保留原有可核验的事件和来源 ID。

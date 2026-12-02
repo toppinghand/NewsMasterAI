@@ -5,11 +5,12 @@ from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
+from time import monotonic
 from uuid import uuid4
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from . import briefings, db, maintenance, workspace as ws
+from . import briefings, db, first_run, maintenance, observations, workspace as ws
 
 log = logging.getLogger(__name__)
 MAX_QUEUE = 450
@@ -227,9 +228,12 @@ async def run_job(item):
         ):
             raise SourceRetry(result)
     elif kind == "event":
-        await intelligence.process_event(args[0])
+        result = await intelligence.process_event(args[0])
+        await asyncio.to_thread(first_run.note, args[0], args[1], result)
     elif kind == "analysis_only":
-        await intelligence.process_analysis_only(args[0])
+        result = await intelligence.process_analysis_only(*args)
+        if len(args) == 3:
+            await asyncio.to_thread(first_run.note, args[0], args[2], result)
     elif kind == "digest":
         await asyncio.to_thread(briefings.generate, args[0], instant(args[1]))
     elif kind == "digest_analysis":
@@ -321,6 +325,14 @@ class Runner:
         self.closed = False
         self.plan_task = None
         self.flush_task = None
+        self.sampler = None
+        self.sample_task = None
+        self.sample_due = 0
+
+    def sample(self):
+        if self.sampler is None:
+            self.sampler = observations.Sampler()
+        self.sampler.take()
 
     def start(self):
         self.scheduler.add_job(
@@ -360,6 +372,11 @@ class Runner:
 
         if self.closed:
             return
+        if monotonic() >= self.sample_due and (self.sample_task is None or self.sample_task.done()):
+            self.sample_due = monotonic() + observations.INTERVAL
+            self.sample_task = asyncio.create_task(
+                self.background(asyncio.to_thread(self.sample), "运行观测")
+            )
         if self.plan_task is None or self.plan_task.done():
             self.plan_task = asyncio.create_task(
                 self.background(asyncio.to_thread(plan), "任务规划")
@@ -384,3 +401,7 @@ class Runner:
             for task in pending:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
+        if self.sample_task:
+            await self.sample_task
+        if self.sampler:
+            await asyncio.to_thread(self.sampler.close)

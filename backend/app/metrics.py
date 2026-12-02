@@ -16,6 +16,11 @@ def snapshot():
         return dict(_counts)
 
 
+def count(name):
+    with _guard:
+        _counts[name] += 1
+
+
 @asynccontextmanager
 async def outbound(service):
     loop = asyncio.get_running_loop()

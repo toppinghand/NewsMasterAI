@@ -39,6 +39,8 @@ idna==3.20
     #   httpx
 opentelemetry-api==1.45.3
     # via fastapi
+psutil==7.2.2
+    # via -r requirements.txt
 pydantic==2.14.4
     # via fastapi
 pydantic-core==2.50.5

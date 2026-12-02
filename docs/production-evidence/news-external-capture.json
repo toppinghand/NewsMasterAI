@@ -1,0 +1,72 @@
+{
+  "utc": "2026-12-02T03:06:02+00:00",
+  "date_window_utc": [
+    "2026-11-19",
+    "2026-11-24"
+  ],
+  "candidate_articles": 62,
+  "capture_sha256": "3ebef55d5e7089673a7ebcf77bf6db0c460de534a6dbc2555c6b2825bf6fbde9",
+  "feeds": [
+    {
+      "url": "https://news.un.org/feed/subscribe/en/news/topic/health/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/zh/news/topic/health/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/en/news/topic/human-rights/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/zh/news/topic/human-rights/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/en/news/topic/peace-and-security/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/zh/news/topic/peace-and-security/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/en/news/topic/climate-change/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/zh/news/topic/climate-change/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/en/news/topic/economic-development/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/zh/news/topic/economic-development/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/en/news/topic/humanitarian-aid/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    },
+    {
+      "url": "https://news.un.org/feed/subscribe/zh/news/topic/humanitarian-aid/feed/rss.xml",
+      "status": 200,
+      "entries": 30
+    }
+  ],
+  "method": "同一时间窗检索六个公开栏目英文和中文订阅，按URL去重，补充已封存的同期媒体档案。整个日期区间与已标注两集日期不交叠。"
+}

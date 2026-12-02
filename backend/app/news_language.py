@@ -8,6 +8,8 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 from .news_disasters import incident
+from .news_facts import bilingual_facts
+from . import news_lexical
 
 UTC = timezone.utc
 GROUPS = {
@@ -181,6 +183,10 @@ def feature(title, summary=""):
     disruption = incident(title)
     if disruption:
         result["disruption"] = disruption
+    facts = bilingual_facts(title, summary)
+    if facts:
+        result["bilingual_facts"] = facts
+    result["lexical"] = news_lexical.signature(title, summary)
     return result
 
 

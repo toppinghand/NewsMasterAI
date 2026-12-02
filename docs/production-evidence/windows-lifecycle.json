@@ -1,0 +1,48 @@
+{
+  "timestamp": "2026-12-02T03:01:00.638493+00:00",
+  "idle": {
+    "mode": "idle",
+    "elapsed_seconds": 60.0,
+    "cpu_one_core_pct": 0.55,
+    "cpu_host_pct": 0.034,
+    "logical_cpus": 16,
+    "rss_start_mib": 139.3,
+    "rss_end_mib": 139.5,
+    "threads_start": 25,
+    "threads_end": 18,
+    "db_change_bytes": 4120,
+    "db_bytes_start": 455048,
+    "db_bytes_end": 459168,
+    "log_bytes": 205,
+    "news_requests": 0,
+    "article_delta": 0,
+    "queue_after": {}
+  },
+  "collect": {
+    "mode": "collect",
+    "elapsed_seconds": 60.0,
+    "cpu_one_core_pct": 2.47,
+    "cpu_host_pct": 0.155,
+    "logical_cpus": 16,
+    "rss_start_mib": 139.5,
+    "rss_end_mib": 152.6,
+    "threads_start": 18,
+    "threads_end": 16,
+    "db_change_bytes": 3506120,
+    "db_bytes_start": 459168,
+    "db_bytes_end": 3965288,
+    "log_bytes": 205,
+    "news_requests": 4,
+    "article_delta": 100,
+    "queue_after": {
+      "done": 88
+    }
+  },
+  "checks": [
+    "独立启动、重复启动同一实例",
+    "中断隔离工作进程后监督进程自动拉起",
+    "PowerShell 启停重启",
+    "在线快照完整性校验",
+    "停机恢复配置、重启及外发禁用"
+  ]
+}

@@ -15,7 +15,7 @@ from fastapi.responses import Response
 
 from . import db
 from .news_store import confidence
-from .workspace import SHANGHAI, StrictModel, audit, enqueue
+from .workspace import DEFAULTS, SHANGHAI, StrictModel, audit, enqueue
 
 router = APIRouter()
 NAMES = {"morning": "全球早报", "evening": "全球晚报", "weekly": "一周观察"}
@@ -56,8 +56,13 @@ def select_items(conn, kind, start, end):
       FROM eligible t JOIN events e ON e.id=t.event_id JOIN articles a ON a.id=t.article_id
       JOIN sources s ON s.id=a.source_id
       WHERE rn=1 AND coalesce(a.published_at,a.updated_at) IS NOT NULL
-      ORDER BY e.score DESC,t.at DESC LIMIT 160"""
-    candidates = db.rows(conn, query, (start.isoformat(), end.isoformat()))
+      AND (coalesce(json_extract(?, '$.' || e.channel),1)>0 OR json_extract(e.score_reasons,'$.影响范围')>=18
+           OR json_extract(e.score_reasons,'$.重大官方消息')>0)
+      ORDER BY e.score + round((max(coalesce(json_extract(?, '$.' || e.channel),1),
+        CASE WHEN json_extract(e.score_reasons,'$.影响范围')>=18 OR json_extract(e.score_reasons,'$.重大官方消息')>0
+        THEN 1 ELSE 0 END)-1)*8) DESC,t.at DESC LIMIT 160"""
+    weights = conn.exec_driver_sql("SELECT value FROM app_settings WHERE key='channel_weights'").scalar() or json.dumps(DEFAULTS["channel_weights"], ensure_ascii=False)
+    candidates = db.rows(conn, query, (start.isoformat(), end.isoformat(), weights, weights))
     if kind == "evening":
         morning = conn.exec_driver_sql(
             "SELECT items_json FROM digests WHERE kind='morning' AND slot=?",

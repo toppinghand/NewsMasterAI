@@ -45,8 +45,19 @@ test("首页近期无更新可识别出历史焦点", async ({ page }) => {
 
 test("同额余额仅在主动重新核对后更新账本基数", async ({ page, request }) => {
   const route = "/api/budget";
+  const origin = "http://127.0.0.1:18765";
+  const session = await request.get("/api/connections/session", {
+    headers: { Origin: origin },
+  });
+  expect(session.ok()).toBeTruthy();
+  const headers = {
+    Origin: origin,
+    "X-NewsMaster-Token": (await session.json()).token,
+  };
   expect(
-    (await request.put(route, { data: { manual_remaining_usd: 23 } })).ok(),
+    (
+      await request.put(route, { headers, data: { manual_remaining_usd: 23 } })
+    ).ok(),
   ).toBeTruthy();
   const writes: unknown[] = [];
   page.on("request", (r) => {
@@ -74,7 +85,7 @@ test("同额余额仅在主动重新核对后更新账本基数", async ({ page,
       page.getByLabel("已重新核对账户余额", { exact: false }),
     ).not.toBeChecked();
   } finally {
-    await request.put(route, { data: { manual_remaining_usd: null } });
+    await request.put(route, { headers, data: { manual_remaining_usd: null } });
   }
 });
 

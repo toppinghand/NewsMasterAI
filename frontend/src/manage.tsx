@@ -29,6 +29,8 @@ import {
   type Source,
 } from "./shared";
 import { Models } from "./paid";
+import { ConnectionPanel } from "./connections";
+import { SourceQuality, Observations } from "./editorial";
 
 const values = (f: HTMLFormElement) => new FormData(f);
 const str = (v: FormData, k: string) => String(v.get(k) ?? "");
@@ -523,6 +525,7 @@ export function Sources() {
           添加新闻源
         </button>
       </Heading>
+      <SourceQuality />
       {cmd.feedback}
       {open && (
         <form className="editor" onSubmit={add}>
@@ -622,14 +625,14 @@ export function Sources() {
     </>
   );
 }
-interface Preferences {
+export interface Preferences {
   channel_weights: Record<string, number>;
   blocked_topics: string[];
   disk_budget_gb: number;
   network_workers: number;
   backup_keep_days: number;
 }
-function PreferencesForm({
+export function PreferencesForm({
   p,
   refresh,
 }: {
@@ -637,15 +640,15 @@ function PreferencesForm({
   refresh: () => void;
 }) {
   const cmd = useCommand();
+  const [advanced, setAdvanced] = useState(false),
+    [weights, setWeights] = useState(p.channel_weights);
   return (
     <form
       className="editor"
       onSubmit={(e) => {
         e.preventDefault();
         const f = values(e.currentTarget),
-          channel_weights = Object.fromEntries(
-            cnChannels.map((c) => [c, number(f, c)]),
-          );
+          channel_weights = { ...weights };
         cmd.run(async () => {
           await api("/settings", "PATCH", {
             channel_weights,
@@ -705,19 +708,50 @@ function PreferencesForm({
       </div>
       <fieldset>
         <legend>频道权重</legend>
+        <p className="hint">
+          重点关注提高排序分；降低优先级仍可阅读。仅归档从普通推荐流移除，搜索与指定频道仍可找到，重大公共新闻保留。
+        </p>
+        <label className="consent-line">
+          <input
+            type="checkbox"
+            checked={advanced}
+            onChange={(e) => setAdvanced(e.target.checked)}
+          />
+          高级数字权重
+        </label>
         <div className="form-grid weights">
           {cnChannels.map((c) => (
             <label key={c}>
               {c}
-              <input
-                type="number"
-                name={c}
-                min="0"
-                max="2"
-                step="0.1"
-                defaultValue={p.channel_weights[c] ?? 1}
-                required
-              />
+              {advanced ? (
+                <input
+                  type="number"
+                  name={c}
+                  min="0"
+                  max="2"
+                  step="any"
+                  value={weights[c] ?? 1}
+                  onChange={(e) =>
+                    setWeights({ ...weights, [c]: Number(e.target.value) })
+                  }
+                  required
+                />
+              ) : (
+                <select
+                  value={weights[c] ?? 1}
+                  onChange={(e) =>
+                    setWeights({ ...weights, [c]: Number(e.target.value) })
+                  }
+                >
+                  {![0, 0.5, 1, 1.5].includes(weights[c] ?? 1) && (
+                    <option value={weights[c]}>自定义 · {weights[c]}</option>
+                  )}
+                  <option value={1.5}>重点关注</option>
+                  <option value={1}>正常关注</option>
+                  <option value={0.5}>降低优先级</option>
+                  <option value={0}>仅归档</option>
+                </select>
+              )}
             </label>
           ))}
         </div>
@@ -731,12 +765,22 @@ function PreferencesForm({
 }
 export function Settings() {
   const p = useData<Preferences>("/settings");
+  const [version, setVersion] = useState(0);
   return (
     <>
       <Heading
         title="系统设置"
         desc="管理本地阅读偏好、存储预算与三级 AI 模型。"
+      >
+        <a className="button" href="#/onboarding">
+          首次使用向导
+        </a>
+      </Heading>
+      <ConnectionPanel
+        service="openai"
+        onChange={() => setVersion((v) => v + 1)}
       />
+      <Models key={version} />
       {p.error ? (
         <State error={p.error} retry={p.refresh} />
       ) : p.data ? (
@@ -744,7 +788,6 @@ export function Settings() {
       ) : (
         <State loading />
       )}
-      <Models />
     </>
   );
 }
@@ -966,6 +1009,7 @@ export function Operations() {
               {ops.data.queue?.failed || 0} 项。
             </p>
           </Section>
+          <Observations />
           <div className="action-row">
             <div className="tabs" role="group" aria-label="运维记录">
               {Object.entries({

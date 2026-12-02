@@ -3,21 +3,33 @@ from contextlib import asynccontextmanager
 import os
 from pathlib import Path
 
-from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import briefings, db, intelligence, maintenance, news, scheduler, workspace
+from . import (
+    briefings,
+    credentials,
+    db,
+    first_run,
+    intelligence,
+    local_session,
+    maintenance,
+    news,
+    observations,
+    scheduler,
+    workspace,
+)
 
 
 def initialize():
-    load_dotenv(
-        os.environ.get("NEWSMASTER_ENV_FILE") or db.ROOT / ".env", override=False
-    )
+    credentials.load_runtime_options()
     workspace.init()
     news.init()
     intelligence.init()
+    credentials.init()
+    first_run.init()
+    observations.init()
     maintenance.finish_restore()
 
 
@@ -38,13 +50,23 @@ async def lifespan(app):
 
 app = FastAPI(
     title="NewsMasterAI",
-    version="1.0",
+    version="1.1",
     docs_url=None,
     redoc_url=None,
     lifespan=lifespan,
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
-for module in (workspace, news, intelligence, briefings, maintenance):
+for module in (
+    local_session,
+    credentials,
+    first_run,
+    observations,
+    workspace,
+    news,
+    intelligence,
+    briefings,
+    maintenance,
+):
     app.include_router(module.router, prefix="/api")
 
 
@@ -62,6 +84,13 @@ async def browser_boundary(request: Request, call_next):
         )
     ):
         return JSONResponse({"detail": "需要本机同源请求"}, status_code=403)
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and local_session.protected(
+        request.url.path
+    ):
+        if not local_session.valid(request):
+            return JSONResponse(
+                {"detail": "本机管理会话已过期，请刷新页面后重试"}, status_code=403
+            )
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"

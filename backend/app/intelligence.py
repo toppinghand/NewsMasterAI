@@ -2,7 +2,6 @@
 
 from datetime import date, datetime, timedelta, timezone
 import json
-import os
 import re
 from typing import Literal
 from uuid import uuid4
@@ -11,13 +10,15 @@ from fastapi import APIRouter, HTTPException
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import db
+from . import db, credentials, intelligence_catalog as catalog
 from . import intelligence_ai as ai
 from . import intelligence_store as ledger
 from . import intelligence_transport as transport
 from . import intelligence_notifications as outbox
+from . import intelligence_batches as batches
 
 router = APIRouter()
+router.include_router(batches.router)
 init = ledger.init
 flush_notifications = outbox.flush_notifications
 notify_system = outbox.notify_system
@@ -37,6 +38,7 @@ class Budget(ConfigModel):
     buffer_usd: float = Field(ge=5, le=1_000_000)
     external_spent_usd: float = Field(ge=0, le=1_000_000)
     manual_remaining_usd: float | None = Field(default=None, ge=0, le=1_000_000)
+    platform_spent_usd: float | None = Field(default=None, ge=0, le=1_000_000)
 
 
 class Tier(ConfigModel):
@@ -47,13 +49,21 @@ class Tier(ConfigModel):
     output_price: float = Field(ge=0, le=10000)
     max_output_tokens: int = Field(ge=128, le=16000)
     daily_limit: int = Field(ge=0, le=20000)
-    reasoning: Literal["", "none", "low", "medium", "high", "xhigh"] = ""
+    reasoning: Literal["", "none", "low", "medium", "high", "xhigh", "max"] = ""
+    max_input_tokens: int = Field(default=12000, ge=4096, le=64000)
+    timeout_seconds: int = Field(default=60, ge=5, le=120)
+    retries: int = Field(default=2, ge=0, le=2)
+    concurrency: int = Field(default=4, ge=1, le=4)
+    allow_fallback: bool = True
+    price_checked_at: date | None = None
+    cache_write_price: float | None = Field(default=None, gt=0, le=20000)
 
 
 class ModelOptions(ConfigModel):
     enabled: bool
     base_url: str = Field(max_length=300)
     tiers: list[Tier]
+    mode: Literal["economy", "balanced", "quality"] = "balanced"
 
 
 class NotifyOptions(ConfigModel):
@@ -64,6 +74,7 @@ class NotifyOptions(ConfigModel):
     daily_limit: int = Field(ge=0, le=200)
     s_score: int = Field(ge=0, le=100)
     a_score: int = Field(ge=0, le=100)
+    a_mode: Literal["immediate", "digest"] = "immediate"
 
 
 class Reconciliation(ConfigModel):
@@ -73,6 +84,26 @@ class Reconciliation(ConfigModel):
 class ModelTest(ConfigModel):
     tier: Literal[1, 2, 3]
     event_id: int | None = Field(default=None, gt=0)
+
+
+Mode = Literal["economy", "balanced", "quality"]
+
+
+class Profile(ConfigModel):
+    mode: Mode = "balanced"
+
+
+@router.get("/models/recommendations")
+def recommendations(mode: Mode = "balanced"):
+    return catalog.recommend(get_models(), mode, ledger.local_today())
+
+
+@router.post("/models/recommendations/apply")
+def apply_recommendations(body: Profile):
+    profile = recommendations(body.mode)
+    if not profile["available"]:
+        raise HTTPException(409, profile["notes"][0])
+    return put_models({"mode": body.mode, "tiers": profile["tiers"], "enabled": False})
 
 
 class RetryLater(RuntimeError):
@@ -115,9 +146,29 @@ def put_budget(changes: dict):
             cfg["manual_remaining_usd"] = None
         cfg["manual_spent_baseline"] = old["manual_spent_baseline"]
         cfg["manual_external_baseline"] = old.get("manual_external_baseline", 0)
+        cfg["manual_account_identity"] = old.get("manual_account_identity", "")
+        cfg["last_reconciled_at"] = old.get("last_reconciled_at")
+        cfg["first_enabled_day"] = old.get("first_enabled_day")
+        cfg["provider_blocked_at"] = old.get("provider_blocked_at")
+        cfg["test_carry_micros"] = old["test_carry_micros"]
+        changed_cycle = (cfg["cycle_start"], cfg["cycle_end"]) != (old["cycle_start"], old["cycle_end"])
+        changed_account = cfg["manual_account_identity"] != credentials.identity("openai")
+        if (changed_cycle or changed_account) and "platform_spent_usd" not in changes:
+            cfg["platform_spent_usd"] = None
+        cfg["platform_local_baseline"] = old.get("platform_local_baseline", 0)
+        cfg["platform_external_baseline"] = old.get("platform_external_baseline", 0)
+        cfg["platform_checked_at"] = old.get("platform_checked_at")
+        if "platform_spent_usd" in changes:
+            cfg["platform_local_baseline"] = ledger.snapshot(conn, cfg)["spent"]
+            cfg["platform_external_baseline"] = ledger.micros(cfg["external_spent_usd"])
+            cfg["platform_checked_at"] = db.now()
         if "manual_remaining_usd" in changes:
             cfg["manual_spent_baseline"] = ledger.snapshot(conn, cfg)["spent"]
             cfg["manual_external_baseline"] = ledger.micros(cfg["external_spent_usd"])
+            cfg["last_reconciled_at"] = db.now() if cfg["manual_remaining_usd"] is not None else None
+            cfg["provider_blocked_at"] = None
+            cfg["manual_account_identity"] = credentials.identity("openai")
+        ledger.record_cycle(conn, cfg)
         ledger.save(conn, "budget", cfg, changes.keys())
     return get_budget()
 
@@ -126,7 +177,17 @@ def put_budget(changes: dict):
 def get_models():
     with db.read() as conn:
         cfg = ledger.settings(conn, "models")
-    return {**cfg, "key_configured": bool(os.getenv("OPENAI_API_KEY"))}
+        cfg["generation_trials"] = db.rows(
+            conn,
+            "SELECT model,reasoning,verified_at,provenance FROM model_trials WHERE credential_id=?",
+            (credentials.identity("openai"),),
+        )
+    bound = credentials.identity("openai")
+    cfg["base_url"] = credentials.service_base("openai")
+    if not bound or cfg.get("verified_identity") != bound:
+        cfg.update(enabled=False, verified_models=[], verified_at=None)
+    cfg.pop("verified_identity", None)
+    return {**cfg, "key_configured": bool(credentials.secret("openai"))}
 
 
 @router.post("/budget/usage/{usage_id}/reconcile")
@@ -153,81 +214,100 @@ def reconcile(usage_id: int, body: Reconciliation):
 
 @router.put("/models")
 def put_models(changes: dict):
-    queued = 0
     with db.write() as conn:
         old = ledger.settings(conn, "models")
         cfg = merge(ModelOptions, old, changes)
-        try:
-            cfg["base_url"] = transport.verified_base(cfg["base_url"], "openai")
-        except ValueError:
-            raise HTTPException(422, "模型服务地址无效或未经本机私有配置授权") from None
+        base, key, fingerprint = credentials.binding("openai")
+        if "base_url" in changes and cfg["base_url"] != base:
+            raise HTTPException(422, "请先在连接设置中绑定此服务地址和凭据")
+        cfg["base_url"] = base
         if sorted(t["tier"] for t in cfg["tiers"]) != [1, 2, 3]:
             raise HTTPException(422, "请分别配置三级模型")
         for t in cfg["tiers"]:
+            if transport.secrets_in(t["model"], (key, credentials.secret("bark"))):
+                raise HTTPException(422, "模型字段含敏感内容，请重新选择")
             if t["model"] and (
-                t["input_price"] <= 0 or t["output_price"] <= 0 or t["cached_price"] > t["input_price"]
+                t["input_price"] <= 0
+                or t["output_price"] <= 0
+                or not 0 < t["cached_price"] <= t["input_price"]
             ):
                 raise HTTPException(422, "已选择模型须提供有效的输入、缓存及输出单价")
-        same_base = cfg["base_url"] == old["base_url"]
+            if t["model"] in catalog.RATES and base == ledger.OPENAI_BASE:
+                if catalog.fresh(catalog.VERSION, ledger.local_today()) and any(
+                    (t[field] or 0) < rate
+                    for field, rate in zip(
+                        ("input_price", "cached_price", "output_price", "cache_write_price"),
+                        catalog.RATES[t["model"]],
+                    )
+                ):
+                    raise HTTPException(
+                        422, "官方标准服务单价低于有效价目表或缺少缓存写入单价，请重新应用推荐"
+                    )
+                if t["reasoning"] and t["reasoning"] not in catalog.capabilities(t["model"])["reasoning"]:
+                    raise HTTPException(422, "官方模型不支持所选推理等级")
+        same_base = cfg["base_url"] == old["base_url"] and old.get("verified_identity") == fingerprint
         cfg["verified_models"] = old["verified_models"] if same_base else []
         cfg["verified_at"] = old["verified_at"] if same_base else None
+        cfg["verified_identity"] = fingerprint if same_base else ""
+        cfg["article_watermark"] = old["article_watermark"]
+        cfg["digest_watermark"] = old["digest_watermark"]
         if cfg["enabled"]:
             names = {t["model"] for t in cfg["tiers"] if t["model"]}
-            if not os.getenv("OPENAI_API_KEY") or not names or not names.issubset(cfg["verified_models"]):
+            if not key or not names or not names.issubset(cfg["verified_models"]):
                 raise HTTPException(409, "启用前须配置密钥、核验账户模型列表，并填写可用模型及其真实价格")
+            if any(
+                t["model"] and not catalog.fresh(t["price_checked_at"], ledger.local_today())
+                for t in cfg["tiers"]
+            ):
+                raise HTTPException(409, "请核实单价及日期，价格记录有效期为30天")
+            if any(t["model"] and not t["cache_write_price"] for t in cfg["tiers"]):
+                raise HTTPException(409, "请确认缓存写入费率；按普通输入计费时填写输入价")
+            if any(t["model"] and not ledger.compatible(conn, cfg, t) for t in cfg["tiers"]):
+                raise HTTPException(409, "自定义模型或兼容端点须先用所选推理参数通过独立授权的结构化生成测试")
+            if not old["enabled"]:
+                if not ledger.snapshot(conn)["account_confirmed"]:
+                    raise HTTPException(409, "请先在费用中心核对实际周期和账户余额")
+                cfg["article_watermark"] = conn.exec_driver_sql(
+                    "SELECT coalesce(max(id),0) FROM articles"
+                ).scalar_one()
+                cfg["digest_watermark"] = conn.exec_driver_sql(
+                    "SELECT coalesce(max(id),0) FROM digests"
+                ).scalar_one()
+                conn.exec_driver_sql("DELETE FROM activation_versions")
+                conn.exec_driver_sql("INSERT INTO activation_versions SELECT id,revision FROM events")
+                budget = ledger.settings(conn, "budget")
+                if not budget["first_enabled_day"]:
+                    budget["first_enabled_day"] = ledger.local_today().isoformat()
+                    ledger.save(conn, "budget", budget, ["first_enabled_day"])
+        elif old["enabled"]:
+            conn.exec_driver_sql("UPDATE analysis_batches SET state='paused' WHERE state='running'")
         ledger.save(conn, "models", cfg, changes.keys())
-        if cfg["enabled"] and not old["enabled"]:
-            queued = queue_recent_analyses(conn)
-    return {**get_models(), "backfill_queued": queued}
-
-
-def queue_recent_analyses(conn):
-    from .scheduler import MAX_QUEUE
-    from .workspace import enqueue
-
-    occupied = conn.exec_driver_sql(
-        "SELECT count(*) FROM jobs WHERE status IN ('pending','running')"
-    ).scalar_one()
-    limit = min(50, max(0, MAX_QUEUE - occupied))
-    if limit == 0:
-        return 0
-    candidates = db.rows(
-        conn,
-        """SELECT e.id,e.revision FROM events e
-        WHERE EXISTS(SELECT 1 FROM articles a WHERE a.event_id=e.id AND julianday(coalesce(a.updated_at,a.published_at))
-                     BETWEEN julianday('now','-36 hours') AND julianday('now'))
-        AND NOT EXISTS(SELECT 1 FROM api_usage u WHERE u.work_key='event:'||e.id||':'||e.revision
-                       AND u.status NOT IN ('retryable','incompatible'))
-        AND NOT EXISTS(SELECT 1 FROM ai_analyses z WHERE z.event_id=e.id AND z.revision=e.revision)
-        ORDER BY e.score DESC,e.updated_at DESC,e.id DESC LIMIT ?""",
-        (limit,),
-    )
-    queued = 0
-    for row in candidates:
-        key = f"analysis-only:{row['id']}:{row['revision']}"
-        if enqueue(conn, key, "analysis_only", [row["id"]]):
-            queued += 1
-        else:
-            queued += conn.exec_driver_sql(
-                """UPDATE jobs SET status='pending',attempts=0,due_at=?,
-                finished_at=NULL,error='' WHERE job_key=? AND status IN ('done','failed')""",
-                (db.now(), key),
-            ).rowcount
-    return queued
+    return {**get_models(), "backfill_queued": 0}
 
 
 @router.post("/models/verify")
 async def verify_models():
-    cfg = get_models()
-    key = os.getenv("OPENAI_API_KEY")
+    base, key, fingerprint = credentials.binding("openai")
     if not key:
-        raise HTTPException(409, "请在本机私有配置中设置 OPENAI_API_KEY 并重新启动")
+        raise HTTPException(409, "请先在本机连接设置中保存 OpenAI 密钥")
     try:
-        base = transport.verified_base(cfg["base_url"], "openai")
+        base = transport.verified_base(base, "openai")
         res = await transport.send_http("GET", base + "/models", {"Authorization": "Bearer " + key})
         if res.status_code != 200:
+            if res.status_code in (401, 403):
+                with db.write() as conn:
+                    if fingerprint == credentials.identity("openai"):
+                        current = ledger.settings(conn, "models")
+                        current.update(
+                            enabled=False, verified_models=[], verified_identity="", verified_at=None
+                        )
+                        ledger.save(conn, "models", current, ["directory_denied"])
+                        conn.exec_driver_sql(
+                            "UPDATE analysis_batches SET state='paused' WHERE state='running'"
+                        )
             raise HTTPException(502, f"模型列表请求失败 HTTP {res.status_code}")
         data = res.json()["data"]
+        private = (key, credentials.secret("bark"))
         names = sorted(
             {
                 m["id"]
@@ -235,6 +315,7 @@ async def verify_models():
                 if isinstance(m, dict)
                 and isinstance(m.get("id"), str)
                 and re.fullmatch("[A-Za-z0-9._:/-]{1,160}", m["id"])
+                and not transport.secrets_in(m["id"], private)
             }
         )
         if not names:
@@ -243,9 +324,11 @@ async def verify_models():
         raise HTTPException(502, "模型列表不可用，请检查密钥、网络和服务端点") from None
     with db.write() as conn:
         fresh = ledger.settings(conn, "models")
-        if fresh["base_url"] != base:
+        if credentials.binding("openai")[2] != fingerprint:
             raise HTTPException(409, "核验过程中服务地址发生更改，请重试")
-        fresh.update(verified_models=names, verified_at=db.now())
+        fresh.update(
+            verified_models=names, verified_at=db.now(), verified_identity=fingerprint, base_url=base
+        )
         if any(t["model"] and t["model"] not in names for t in fresh["tiers"]):
             fresh["enabled"] = False
         ledger.save(conn, "models", fresh, ["verified_models"])
@@ -259,6 +342,7 @@ def notifications():
 
 @router.post("/models/test")
 async def paid_model_test(body: ModelTest):
+    expected_identity = credentials.identity("openai")
     cfg = get_models()
     tier = next(t for t in cfg["tiers"] if t["tier"] == body.tier)
     if not cfg["key_configured"] or not tier["model"] or tier["model"] not in cfg["verified_models"]:
@@ -271,17 +355,33 @@ async def paid_model_test(body: ModelTest):
     event, records = ai.event_material(event_id) if event_id else (None, [])
     if not records:
         raise HTTPException(404, "没有可供验收的公开报道")
-    key = f"test:{tier['model']}:{event_id}:{event['revision']}"
-    payload, sources, estimate = ai.make_request(
-        tier, records, "以这份公开资料验收中文摘要、事实类型和来源。", min(1000, tier["max_output_tokens"])
-    )
+    key = f"test:{expected_identity[:16]}:{tier['model']}:{tier['reasoning']}:{event_id}:{event['revision']}"
+    try:
+        payload, sources, estimate = ai.make_request(
+            tier,
+            records,
+            "以这份公开资料验收中文摘要、事实类型和来源。",
+            min(1000, tier["max_output_tokens"]),
+        )
+    except ValueError:
+        raise HTTPException(422, "当前输入上限不足以容纳有效来源，请调整上限") from None
     try:
         with db.write() as conn:
-            ident = ledger.reserve(conn, key, tier["model"], "test", event_id, None, estimate, tier)
+            ident = ledger.reserve(
+                conn,
+                key,
+                tier["model"],
+                "test",
+                event_id,
+                None,
+                estimate,
+                tier,
+                expected_identity=expected_identity,
+            )
     except ledger.Gate as exc:
         errors = {
             "already_processed": "同一模型与事件版本已经测试或留有待核对请求",
-            "test_budget": "会超过本周期 1 美元测试预算",
+            "test_budget": "会超过本机累计 1 美元验收预算",
             "cooldown": "请等限流冷却后重试",
             "daily_limit": "该级模型已到当日上限",
             "budget": "当前可用授权预算不足",
@@ -298,6 +398,7 @@ async def paid_model_test(body: ModelTest):
         sources,
         cfg["base_url"],
         publish=False,
+        expected_identity=expected_identity,
     )
     return {**result, "model": tier["model"], "event_id": event_id, "sources": sources}
 
@@ -309,11 +410,12 @@ def put_notifications(changes: dict):
         cfg = merge(NotifyOptions, old, changes)
         if cfg["s_score"] < cfg["a_score"]:
             raise HTTPException(422, "S 级阈值必须大于或等于 A 级阈值")
-        if cfg["enabled"] and not os.getenv("BARK_DEVICE_KEY"):
-            raise HTTPException(409, "请在本机私有配置中设置 BARK_DEVICE_KEY 并重新启动")
+        if cfg["enabled"] and not credentials.secret("bark"):
+            raise HTTPException(409, "请先在本机连接设置中保存 Bark 设备凭据")
         if old["enabled"] and not cfg["enabled"]:
             conn.exec_driver_sql("""UPDATE notifications SET status='cancelled',error='用户关闭了外发'
-                                  WHERE status IN ('queued','retry')""")
+                                  WHERE status IN ('queued','retry','batch_wait')""")
+        cfg["enabled_identity"] = credentials.identity("bark") if cfg["enabled"] else ""
         ledger.save(conn, "notifications", cfg, changes.keys())
     return notifications()
 
@@ -321,9 +423,20 @@ def put_notifications(changes: dict):
 @router.post("/notifications/test")
 async def test_push():
     key = "test:" + uuid4().hex
-    status = outbox.enqueue(key, "NewsMasterAI · 测试通知", "已从本机新闻工作台发起 Bark 测试。", "A")
+    with db.read() as conn:
+        row = db.one(
+            conn,
+            "SELECT title,url FROM articles WHERE published_at IS NOT NULL ORDER BY published_at DESC,id DESC LIMIT 1",
+        )
+    status = outbox.enqueue(
+        key,
+        "NewsMasterAI · 测试通知",
+        "这是你主动发送的通知测试。" + ("打开来源核对手机阅读链接：" + row["title"][:100] if row else ""),
+        "A",
+        row["url"] if row and outbox.valid_url(row["url"]) else None,
+    )
     if status != "queued":
-        raise HTTPException(409, "启用 Bark 并配置设备密钥后可发送真实测试通知")
+        raise HTTPException(409, "请先保存 Bark 设备凭据")
     with db.read() as conn:
         ident = conn.exec_driver_sql(
             "SELECT id FROM notifications WHERE notification_key=?", (key,)
@@ -331,6 +444,17 @@ async def test_push():
     item = outbox.claim(ident)
     status = await outbox.deliver(item, outbox.BarkProvider()) if item else "queued"
     return {"id": ident, "status": status}
+
+
+@router.post("/notifications/{ident}/confirm-receipt")
+def confirm_receipt(ident: int):
+    with db.write() as conn:
+        row = db.one(conn, "SELECT status,device_confirmed_at FROM notifications WHERE id=?", (ident,))
+        if not row or row["status"] != "sent":
+            raise HTTPException(409, "只能确认已获 Bark 服务端回执的通知")
+        stamp = row["device_confirmed_at"] or db.now()
+        conn.exec_driver_sql("UPDATE notifications SET device_confirmed_at=? WHERE id=?", (stamp, ident))
+    return {"id": ident, "device_confirmed_at": stamp}
 
 
 @router.get("/events/{event_id}/analysis")
@@ -349,33 +473,36 @@ async def process_event(event_id: int):
         return {"status": "stale"}
     outbox.send_event(event, records, immediate=True)
     result = await analyze_material(event, records)
-    if result["status"] in ("budget", "daily_budget"):
+    if result["status"] in ("budget", "daily_budget", "quota_exhausted"):
+        with db.write() as conn:
+            conn.exec_driver_sql(
+                """INSERT OR IGNORE INTO budget_alerts(day,reason,created_at,body) VALUES(?,?,?,?)""",
+                (
+                    ledger.local_today().isoformat(),
+                    result["status"],
+                    db.now(),
+                    "预算已暂停本次付费分析，继续本地处理",
+                ),
+            )
         notify_system(
             "budget:" + ledger.local_today().isoformat(),
             "本机预算或当日常规配额已用尽，新闻采集与本地筛选继续运行。",
         )
     outbox.send_event(event, records, result.get("result"))
-    if result["status"] in ("retryable", "cooldown"):
+    if result["status"] in ("retryable", "cooldown", "concurrency"):
         raise RetryLater(result.get("retry_after_seconds", 120))
     return result
 
 
-async def process_analysis_only(event_id: int):
-    event, records = ai.event_material(event_id)
-    if not event or not ai.recent_sources(records):
-        return {"status": "stale"}
-    result = await analyze_material(event, records)
-    if result["status"] in ("retryable", "cooldown"):
-        raise RetryLater(result.get("retry_after_seconds", 120))
-    return result
+async def process_analysis_only(event_id: int, batch_id=None, revision=None):
+    if not batch_id or not revision:
+        return {"status": "before_activation"}
+    return await batches.process(event_id, batch_id, revision)
 
 
-async def analyze_material(event, records):
+async def analyze_material(event, records, batch_id=None):
     event_id = event["id"]
-    conflict = any(
-        re.search(r"\b(denies|disputed|disagrees|conflict)\b|否认|争议|反驳", r["title"], re.I)
-        for r in records
-    )
+    conflict = ai.disagreement(records)
     return await ai.analyze(
         f"event:{event_id}:{event['revision']}",
         event["revision"],
@@ -385,6 +512,7 @@ async def analyze_material(event, records):
         event["score"],
         conflict,
         independent=event.get("independent_count", 1),
+        batch_id=batch_id,
     )
 
 
@@ -449,12 +577,28 @@ async def process_digest(digest_id: int, kind: str, body: str):
         "A",
         records[0]["url"] if records else None,
     )
-    if result["status"] in ("retryable", "cooldown"):
+    if result["status"] in ("retryable", "cooldown", "concurrency"):
         raise RetryLater(result.get("retry_after_seconds", 120))
     return result
 
 
-def fence_after_restore(conn):
+def fence_after_restore(conn, test_floor_micros=0):
+    budget = ledger.settings(conn, "budget")
+    budget["test_carry_micros"] += max(0, test_floor_micros - ledger.test_usage(conn))
+    budget.update(
+        manual_remaining_usd=None,
+        manual_spent_baseline=0,
+        manual_external_baseline=0,
+        manual_account_identity="",
+        last_reconciled_at=None,
+        platform_spent_usd=None,
+        platform_local_baseline=0,
+        platform_external_baseline=0,
+        platform_checked_at=None,
+    )
+    ledger.save(conn, "budget", budget, ["restore_reconciliation_required", "test_carry_micros"])
+    if conn.exec_driver_sql("SELECT 1 FROM sqlite_master WHERE name='analysis_batches'").first():
+        conn.exec_driver_sql("UPDATE analysis_batches SET state='paused' WHERE state='running'")
     for key in ("models", "notifications"):
         cfg = ledger.settings(conn, key)
         cfg["enabled"] = False
@@ -463,7 +607,7 @@ def fence_after_restore(conn):
         """UPDATE api_usage SET status='uncertain',error='备份恢复，计费待核对' WHERE status='reserved'"""
     )
     conn.exec_driver_sql(
-        """UPDATE notifications SET status='cancelled',error='备份恢复，旧队列已关闭' WHERE status IN ('queued','retry')"""
+        """UPDATE notifications SET status='cancelled',error='备份恢复，旧队列已关闭' WHERE status IN ('queued','retry','batch_wait')"""
     )
     conn.exec_driver_sql(
         """UPDATE notifications SET status='uncertain',error='备份恢复，送达待核对' WHERE status='sending'"""

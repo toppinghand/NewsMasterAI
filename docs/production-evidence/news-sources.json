@@ -1,0 +1,945 @@
+{
+  "started": "2026-12-02T02:53:39+00:00",
+  "finished": "2026-12-02T02:54:21+00:00",
+  "totals": {
+    "sources": 52,
+    "articles": 1101,
+    "events": 1071,
+    "article_feeds": 1105,
+    "event_timeline": 1089
+  },
+  "channel_counts": [
+    {
+      "channel": "AI人工智能",
+      "events": 278
+    },
+    {
+      "channel": "全球要闻",
+      "events": 265
+    },
+    {
+      "channel": "全球科技",
+      "events": 95
+    },
+    {
+      "channel": "国际政治",
+      "events": 87
+    },
+    {
+      "channel": "中国动态",
+      "events": 84
+    },
+    {
+      "channel": "科学前沿",
+      "events": 70
+    },
+    {
+      "channel": "全球财经",
+      "events": 64
+    },
+    {
+      "channel": "游戏娱乐",
+      "events": 60
+    },
+    {
+      "channel": "数字货币",
+      "events": 30
+    },
+    {
+      "channel": "社会新闻",
+      "events": 30
+    },
+    {
+      "channel": "开源项目",
+      "events": 8
+    }
+  ],
+  "multi_source_examples": [
+    {
+      "title": "Kim Jong Un meets Xi Jinping in Beijing on first state visit to China",
+      "source_count": 5,
+      "independent_count": 5,
+      "score": 92,
+      "origin_url": "https://news.sky.com/story/kim-jong-un-arrives-in-china-for-first-state-visit-13618596"
+    },
+    {
+      "title": "China extends visa-free entry for Japanese visitors through 2028",
+      "source_count": 2,
+      "independent_count": 2,
+      "score": 75,
+      "origin_url": "https://mainichi.jp/english/articles/20261201/p2g/00m/0in/035000c"
+    }
+  ],
+  "results": [
+    {
+      "id": 1,
+      "name": "联合国新闻 · 全球",
+      "url": "https://news.un.org/feed/subscribe/en/news/all/rss.xml",
+      "channel": "全球要闻",
+      "kind": "official",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 1.55,
+      "newest": {
+        "title": "Lebanon: UN's Türk urges accountability for Israel ‘crimes against humanity’",
+        "url": "https://news.un.org/feed/view/en/story/2026/12/1168906",
+        "published_at": "2026-12-01T12:00:00+00:00"
+      }
+    },
+    {
+      "id": 2,
+      "name": "BBC World",
+      "url": "https://feeds.bbci.co.uk/news/world/rss.xml",
+      "channel": "全球要闻",
+      "kind": "media",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T02:58:48+00:00",
+      "seconds": 9.18,
+      "newest": null
+    },
+    {
+      "id": 3,
+      "name": "Sky News · 世界",
+      "url": "https://feeds.skynews.com/feeds/rss/world.xml",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 7,
+      "added": 7,
+      "updated": 0,
+      "seconds": 1.16,
+      "newest": {
+        "title": "Legendary US investor and billionaire Warren Buffett dies",
+        "url": "https://news.sky.com/story/legendary-us-investor-and-philanthropist-warren-buffett-dies-aged-96-13619005",
+        "published_at": "2026-12-01T23:10:00+00:00"
+      }
+    },
+    {
+      "id": 4,
+      "name": "NPR · 世界",
+      "url": "https://feeds.npr.org/1004/rss.xml",
+      "channel": "国际政治",
+      "kind": "media",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 1.4,
+      "newest": {
+        "title": "Keeping a car on the road in Gaza has become an extraordinary challenge",
+        "url": "https://www.npr.org/2026/12/01/nx-s1-6057132/keeping-a-car-on-the-road-in-gaza-has-become-an-extraordinary-challenge",
+        "published_at": "2026-12-02T00:01:48+00:00"
+      }
+    },
+    {
+      "id": 5,
+      "name": "人民网 · 国际",
+      "url": "https://www.people.com.cn/rss/world.xml",
+      "channel": "国际政治",
+      "kind": "media",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 0.92,
+      "newest": {
+        "title": "墨西哥民众青睐中国电动自行车",
+        "url": "http://world.people.com.cn/n1/2025/0605/c1002-40494132.html",
+        "published_at": "2025-06-05T00:00:00+00:00"
+      }
+    },
+    {
+      "id": 6,
+      "name": "中新网 · 国际",
+      "url": "https://www.chinanews.com.cn/rss/world.xml",
+      "channel": "全球要闻",
+      "kind": "wire",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 0.38,
+      "newest": {
+        "title": "比尔·盖茨、库克、纳德拉、所罗门等商界领袖悼念巴菲特",
+        "url": "https://www.chinanews.com.cn/gj/2026/12-02/10741141.shtml",
+        "published_at": "2026-12-02T02:26:36+00:00"
+      }
+    },
+    {
+      "id": 7,
+      "name": "中新网 · 国内",
+      "url": "https://www.chinanews.com.cn/rss/china.xml",
+      "channel": "中国动态",
+      "kind": "wire",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 0.74,
+      "newest": {
+        "title": "从APEC围巾，感悟传统产业“也能发展新质生产力”",
+        "url": "https://www.chinanews.com.cn/gn/2026/12-02/10741123.shtml",
+        "published_at": "2026-12-02T02:47:53+00:00"
+      }
+    },
+    {
+      "id": 8,
+      "name": "人民网 · 时政",
+      "url": "https://www.people.com.cn/rss/politics.xml",
+      "channel": "中国动态",
+      "kind": "media",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 1.08,
+      "newest": {
+        "title": "“阿大葱油饼”焕新记（干部状态新观察·走进一线探作风）",
+        "url": "http://politics.people.com.cn/n1/2025/0605/c1001-40494109.html",
+        "published_at": "2025-06-05T00:00:00+00:00"
+      }
+    },
+    {
+      "id": 9,
+      "name": "中新网 · 社会",
+      "url": "https://www.chinanews.com.cn/rss/society.xml",
+      "channel": "社会新闻",
+      "kind": "wire",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 0.73,
+      "newest": {
+        "title": "20年间增长7倍多 残疾人家庭收入稳步提升",
+        "url": "https://www.chinanews.com.cn/sh/2026/12-02/10741140.shtml",
+        "published_at": "2026-12-02T02:26:34+00:00"
+      }
+    },
+    {
+      "id": 10,
+      "name": "美联储 · 新闻稿",
+      "url": "https://www.federalreserve.gov/feeds/press_all.xml",
+      "channel": "全球财经",
+      "kind": "official",
+      "status": "ok",
+      "items": 20,
+      "added": 20,
+      "updated": 0,
+      "seconds": 0.83,
+      "newest": {
+        "title": "Federal Reserve Board finalizes rule that will allow U.S. banks and credit unions to use intermediaries to transfer funds through the FedNow® Service, the Federal Reserve’s instant payments infrastructure",
+        "url": "https://www.federalreserve.gov/newsevents/pressreleases/other20261201a.htm",
+        "published_at": "2026-12-01T21:00:00+00:00"
+      }
+    },
+    {
+      "id": 11,
+      "name": "欧洲央行",
+      "url": "https://www.ecb.europa.eu/rss/press.html",
+      "channel": "全球财经",
+      "kind": "official",
+      "status": "ok",
+      "items": 15,
+      "added": 15,
+      "updated": 0,
+      "seconds": 1.1,
+      "newest": {
+        "title": "Piero Cipollone: Interview with The Banker",
+        "url": "https://www.ecb.europa.eu//press/inter/date/2026/html/ecb.in261201~8bea2e3164.en.html",
+        "published_at": "2026-12-01T08:00:00+00:00"
+      }
+    },
+    {
+      "id": 12,
+      "name": "CNBC · 国际",
+      "url": "https://www.cnbc.com/id/100727362/device/rss/rss.html",
+      "channel": "全球财经",
+      "kind": "media",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 2.04,
+      "newest": {
+        "title": "Nvidia CEO Jensen Huang had ‘willful blindness’ on chips and national security, Mast says",
+        "url": "https://www.cnbc.com/2026/12/01/jensen-huang-had-willful-blindness-on-chips-and-national-security-gop-rep-says-after-nvidia-ceo-testimony.html",
+        "published_at": "2026-12-02T02:52:05+00:00"
+      }
+    },
+    {
+      "id": 13,
+      "name": "IT之家",
+      "url": "https://www.ithome.com/rss/",
+      "channel": "全球科技",
+      "kind": "media",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 1.32,
+      "newest": {
+        "title": "Waymo 为其自动驾驶汽车平台选用 x86 CPU 等 AMD 嵌入式技术",
+        "url": "https://www.ithome.com/1/035/462.htm",
+        "published_at": "2026-12-02T02:50:58+00:00"
+      }
+    },
+    {
+      "id": 14,
+      "name": "少数派",
+      "url": "https://sspai.com/feed",
+      "channel": "全球科技",
+      "kind": "media",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 0.45,
+      "newest": {
+        "title": "派早报：影石发布 Ace Pro 3、Google 调整 Antigravity 用户条款等",
+        "url": "https://sspai.com/post/119902",
+        "published_at": "2026-12-02T00:56:16+00:00"
+      }
+    },
+    {
+      "id": 15,
+      "name": "OpenAI News",
+      "url": "https://openai.com/news/rss.xml",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 2.75,
+      "newest": {
+        "title": "OpenAI and AWS expand partnership at re:Invent",
+        "url": "https://openai.com/index/openai-aws-reinvent-2026",
+        "published_at": "2026-12-01T16:30:00+00:00"
+      }
+    },
+    {
+      "id": 16,
+      "name": "Google DeepMind",
+      "url": "https://deepmind.google/blog/rss.xml",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 2.59,
+      "newest": {
+        "title": "CellGemma: Predicting cell responses to help accelerate cancer research",
+        "url": "https://deepmind.google/blog/cellgemma-predicting-cell-responses-to-help-accelerate-cancer-research/",
+        "published_at": "2026-12-01T17:01:46+00:00"
+      }
+    },
+    {
+      "id": 17,
+      "name": "Google AI",
+      "url": "https://blog.google/technology/ai/rss/",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 20,
+      "added": 20,
+      "updated": 0,
+      "seconds": 1.9,
+      "newest": {
+        "title": "How agents are reshaping software engineering",
+        "url": "https://blog.google/innovation-and-ai/technology/developers-tools/google-antigravity-varun-mohan/",
+        "published_at": "2026-11-30T17:00:00+00:00"
+      }
+    },
+    {
+      "id": 18,
+      "name": "Anthropic · 新闻",
+      "url": "https://www.anthropic.com/news",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 40,
+      "added": 40,
+      "updated": 0,
+      "seconds": 1.1,
+      "newest": {
+        "title": "Anthropic announces closing of initial public offering, including full exercise of underwriters’ option to purchase additional shares, and closing of concurrent private placement",
+        "url": "https://www.anthropic.com/news/ipo-close",
+        "published_at": "2026-11-20T00:00:00+00:00"
+      }
+    },
+    {
+      "id": 19,
+      "name": "Hugging Face",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "ConnectError：连接、代理或 TLS 验证失败",
+      "retry_at": "2026-12-02T03:03:56+00:00",
+      "seconds": 7.81,
+      "newest": null
+    },
+    {
+      "id": 20,
+      "name": "GitHub · Claude Code",
+      "url": "https://api.github.com/repos/anthropics/claude-code/releases?per_page=12",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 12,
+      "added": 12,
+      "updated": 0,
+      "seconds": 2.77,
+      "newest": {
+        "title": "Claude Code · v2.1.334",
+        "url": "https://github.com/anthropics/claude-code/releases/tag/v2.1.334",
+        "published_at": "2026-12-01T22:12:28+00:00"
+      }
+    },
+    {
+      "id": 21,
+      "name": "GitHub · Codex",
+      "url": "https://api.github.com/repos/openai/codex/releases/latest",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 1,
+      "added": 1,
+      "updated": 0,
+      "seconds": 1.69,
+      "newest": {
+        "title": "Codex · 0.173.0",
+        "url": "https://github.com/openai/codex/releases/tag/rust-v0.173.0",
+        "published_at": "2026-12-02T02:16:28+00:00"
+      }
+    },
+    {
+      "id": 22,
+      "name": "GitHub · DeepSeek",
+      "url": "https://api.github.com/repos/deepseek-ai/DeepSeek-V3/commits?per_page=12",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 12,
+      "added": 12,
+      "updated": 0,
+      "seconds": 1.69,
+      "newest": {
+        "title": "DeepSeek · Merge pull request #969 from youkaichao/rmsnorm",
+        "url": "https://github.com/deepseek-ai/DeepSeek-V3/commit/9b4e9788e4a3a731f7567338ed15d3ec549ce03b",
+        "published_at": "2025-08-28T03:24:26+00:00"
+      }
+    },
+    {
+      "id": 23,
+      "name": "GitHub · 通义千问",
+      "url": "https://api.github.com/repos/QwenLM/Qwen3/commits?per_page=12",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 12,
+      "added": 12,
+      "updated": 0,
+      "seconds": 1.52,
+      "newest": {
+        "title": "通义千问 · Add LM Studio md file and add link into navigation (#1800)",
+        "url": "https://github.com/QwenLM/Qwen3/commit/7a2f61ffc7a20d47efcd2bf97f6f2bf52729042e",
+        "published_at": "2026-01-09T03:05:46+00:00"
+      }
+    },
+    {
+      "id": 24,
+      "name": "arXiv · 人工智能",
+      "url": "https://rss.arxiv.org/rss/cs.AI",
+      "channel": "科学前沿",
+      "kind": "research",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 8.16,
+      "newest": {
+        "title": "SchNet-Active Learning for Accelerated Screening of Sodium-Ion Battery Cathode Materials",
+        "url": "https://arxiv.org/abs/2611.38894",
+        "published_at": "2026-12-01T05:00:00+00:00"
+      }
+    },
+    {
+      "id": 25,
+      "name": "NASA · 新闻稿",
+      "url": "https://www.nasa.gov/news-release/feed/",
+      "channel": "科学前沿",
+      "kind": "official",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 1.38,
+      "newest": {
+        "title": "NASA Launches Foundation Model to Support Medical Research",
+        "url": "https://science.nasa.gov/science-research/biological-foundation-model-open-source/",
+        "published_at": "2026-12-01T20:00:48+00:00"
+      }
+    },
+    {
+      "id": 26,
+      "name": "GitHub · PyTorch",
+      "url": "https://api.github.com/repos/pytorch/pytorch/releases?per_page=8",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 8,
+      "added": 8,
+      "updated": 0,
+      "seconds": 2.17,
+      "newest": {
+        "title": "PyTorch · PyTorch 2.15.0 Release",
+        "url": "https://github.com/pytorch/pytorch/releases/tag/v2.15.0",
+        "published_at": "2026-10-28T17:09:49+00:00"
+      }
+    },
+    {
+      "id": 27,
+      "name": "Hacker News",
+      "url": "https://news.ycombinator.com/rss",
+      "channel": "全球科技",
+      "kind": "community",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "ConnectError：连接、代理或 TLS 验证失败",
+      "retry_at": "2026-12-02T03:03:57+00:00",
+      "seconds": 0.56,
+      "newest": null
+    },
+    {
+      "id": 28,
+      "name": "Reddit · 本地大模型",
+      "url": "https://www.reddit.com/r/LocalLLaMA/new/.rss",
+      "channel": "AI人工智能",
+      "kind": "community",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:09:05+00:00",
+      "seconds": 8.12,
+      "newest": null
+    },
+    {
+      "id": 29,
+      "name": "CoinDesk",
+      "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+      "channel": "数字货币",
+      "kind": "media",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:09:06+00:00",
+      "seconds": 8.33,
+      "newest": null
+    },
+    {
+      "id": 30,
+      "name": "Eurogamer",
+      "url": "https://www.eurogamer.net/feed",
+      "channel": "游戏娱乐",
+      "kind": "media",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 2.03,
+      "newest": {
+        "title": "Monster Hunter Wilds' expansion, Ascendance, isn't just adding new stuff: it's also addressing one of my main complaints about the base game",
+        "url": "https://www.eurogamer.net/monster-hunter-wilds-ascendance-saturation-filter-changes",
+        "published_at": "2026-12-01T16:22:10+00:00"
+      }
+    },
+    {
+      "id": 31,
+      "name": "GDELT · 全球治理",
+      "url": "https://api.gdeltproject.org/api/v2/doc/doc?query=%28diplomacy%20OR%20ceasefire%29&mode=artlist&maxrecords=30&timespan=24h&format=json",
+      "channel": "国际政治",
+      "kind": "aggregator",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:09:12+00:00",
+      "seconds": 8.09,
+      "newest": null
+    },
+    {
+      "id": 32,
+      "name": "联合国新闻 · 中文",
+      "url": "https://news.un.org/feed/subscribe/zh/news/all/rss.xml",
+      "channel": "全球要闻",
+      "kind": "official",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 0.78,
+      "newest": {
+        "title": "黎巴嫩：联合国人权报告指控以色列犯有战争罪和危害人类罪",
+        "url": "https://news.un.org/feed/view/zh/story/2026/12/1143287",
+        "published_at": "2026-12-01T12:00:00+00:00"
+      }
+    },
+    {
+      "id": 33,
+      "name": "Al Jazeera · 全球",
+      "url": "https://www.aljazeera.com/xml/rss/all.xml",
+      "channel": "全球要闻",
+      "kind": "media",
+      "items": 0,
+      "added": 0,
+      "updated": 0,
+      "status": "failed",
+      "error": "连接或读取超时",
+      "retry_at": "2026-12-02T03:09:14+00:00",
+      "seconds": 8.16,
+      "newest": null
+    },
+    {
+      "id": 34,
+      "name": "CNA · 亚洲",
+      "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml&category=6511",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 20,
+      "added": 20,
+      "updated": 0,
+      "seconds": 1.09,
+      "newest": {
+        "title": "Buffett's big bet on Japan trading companies helped launch world-beating Nikkei rally",
+        "url": "https://www.channelnewsasia.com/business/buffett-big-bet-japan-trading-companies-nikkei-rally-6597881",
+        "published_at": "2026-12-02T01:44:00+00:00"
+      }
+    },
+    {
+      "id": 35,
+      "name": "Agência Brasil",
+      "url": "https://agenciabrasil.ebc.com.br/rss/ultimasnoticias/feed.xml",
+      "channel": "全球要闻",
+      "kind": "wire",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 1.07,
+      "newest": {
+        "title": "Operação da PF investiga organização por fraudes com criptomoedas",
+        "url": "https://agenciabrasil.ebc.com.br/justica/noticia/2026-12/operacao-da-pf-investiga-organizacao-por-fraudes-com-criptomoedas",
+        "published_at": "2026-12-02T00:37:00+00:00"
+      }
+    },
+    {
+      "id": 36,
+      "name": "Africanews",
+      "url": "https://www.africanews.com/feed/rss",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 50,
+      "added": 50,
+      "updated": 0,
+      "seconds": 1.46,
+      "newest": {
+        "title": "South Sudan: UN mission preps civil society for future without peacekeepers",
+        "url": "http://www.africanews.com/2026/12/01/south-sudan-un-mission-preps-civil-society-for-future-without-peacekeepers/",
+        "published_at": "2026-12-01T21:56:09+00:00"
+      }
+    },
+    {
+      "id": 37,
+      "name": "Hacker News · Algolia",
+      "url": "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=25&numericFilters=points%3E20",
+      "channel": "全球科技",
+      "kind": "community",
+      "status": "ok",
+      "items": 25,
+      "added": 25,
+      "updated": 0,
+      "seconds": 1.6,
+      "newest": {
+        "title": "Can we stop with the vulnerability fear, uncertainty and doubt, please",
+        "url": "https://news.ycombinator.com/item?id=50723511",
+        "published_at": "2026-12-02T00:52:21+00:00"
+      }
+    },
+    {
+      "id": 38,
+      "name": "Cointelegraph",
+      "url": "https://cointelegraph.com/rss",
+      "channel": "数字货币",
+      "kind": "media",
+      "status": "ok",
+      "items": 30,
+      "added": 30,
+      "updated": 0,
+      "seconds": 2.53,
+      "newest": {
+        "title": "Amazon enters open-weight AI race with first frontier model, Ergo",
+        "url": "https://cointelegraph.com/news/amazon-enters-open-weight-ai-race-with-first-frontier-model-ergo",
+        "published_at": "2026-12-02T01:42:59+00:00"
+      }
+    },
+    {
+      "id": 39,
+      "name": "GitHub · Kimi",
+      "url": "https://api.github.com/repos/MoonshotAI/Kimi-K2/commits?per_page=8",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 8,
+      "added": 8,
+      "updated": 0,
+      "seconds": 1.86,
+      "newest": {
+        "title": "Kimi · minor README changes (#86)",
+        "url": "https://github.com/MoonshotAI/Kimi-K2/commit/1b4022bbb7187cf4011a8bdf0b4cd10e2daa26c4",
+        "published_at": "2025-10-31T03:23:46+00:00"
+      }
+    },
+    {
+      "id": 40,
+      "name": "GitHub · 智谱",
+      "url": "https://api.github.com/repos/zai-org/GLM-4.5/commits?per_page=8",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 8,
+      "added": 8,
+      "updated": 0,
+      "seconds": 1.44,
+      "newest": {
+        "title": "智谱 · requirement changed (#141)",
+        "url": "https://github.com/zai-org/GLM-4.5/commit/170f20b2c10659008fdbc909d478bc2a75bc3627",
+        "published_at": "2026-02-01T08:28:10+00:00"
+      }
+    },
+    {
+      "id": 41,
+      "name": "GitHub · xAI SDK",
+      "url": "https://api.github.com/repos/xai-org/xai-sdk-python/releases/latest",
+      "channel": "开源项目",
+      "kind": "official",
+      "status": "ok",
+      "items": 1,
+      "added": 1,
+      "updated": 0,
+      "seconds": 1.58,
+      "newest": {
+        "title": "xAI SDK · v1.21.0",
+        "url": "https://github.com/xai-org/xai-sdk-python/releases/tag/v1.21.0",
+        "published_at": "2026-10-23T19:47:17+00:00"
+      }
+    },
+    {
+      "id": 42,
+      "name": "Meta · 技术新闻",
+      "url": "https://about.fb.com/news/feed/",
+      "channel": "全球科技",
+      "kind": "official",
+      "status": "ok",
+      "items": 10,
+      "added": 10,
+      "updated": 0,
+      "seconds": 1.44,
+      "newest": {
+        "title": "New Ways to Find, Start, and Join Communities on Threads",
+        "url": "https://about.fb.com/news/2026/12/new-ways-to-find-start-and-join-communities-on-threads/",
+        "published_at": "2026-12-01T15:00:37+00:00"
+      }
+    },
+    {
+      "id": 43,
+      "name": "新华网 · 国际",
+      "url": "https://www.news.cn/world/",
+      "channel": "国际政治",
+      "kind": "wire",
+      "status": "ok",
+      "items": 3,
+      "added": 3,
+      "updated": 0,
+      "seconds": 0.92,
+      "newest": {
+        "title": "伊朗议长：美军解除封锁是霍尔木兹海峡开放前提",
+        "url": "https://www.news.cn/world/20261202/4eee8423be284c53848f807acf0d175a/c.html",
+        "published_at": "2026-12-01T16:00:00+00:00"
+      }
+    },
+    {
+      "id": 44,
+      "name": "DeepSeek · API 更新日志",
+      "url": "https://api-docs.deepseek.com/zh-cn/updates/",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 17,
+      "added": 17,
+      "updated": 0,
+      "seconds": 0.3,
+      "newest": {
+        "title": "DeepSeek · 发布全家桶应用 API",
+        "url": "https://api-docs.deepseek.com/zh-cn/updates/#%E5%8F%91%E5%B8%83%E5%85%A8%E5%AE%B6%E6%A1%B6%E5%BA%94%E7%94%A8-api",
+        "published_at": "2026-11-12T16:00:00+00:00"
+      }
+    },
+    {
+      "id": 45,
+      "name": "GitHub · Qwen Code",
+      "url": "https://api.github.com/repos/QwenLM/qwen-code/releases?per_page=10",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 5,
+      "added": 5,
+      "updated": 0,
+      "seconds": 2.68,
+      "newest": {
+        "title": "Qwen Code · Release v0.29.2",
+        "url": "https://github.com/QwenLM/qwen-code/releases/tag/v0.29.2",
+        "published_at": "2026-12-02T00:53:22+00:00"
+      }
+    },
+    {
+      "id": 46,
+      "name": "GitHub · Kimi Code",
+      "url": "https://api.github.com/repos/MoonshotAI/kimi-code/releases/latest",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 1,
+      "added": 1,
+      "updated": 0,
+      "seconds": 2.41,
+      "newest": {
+        "title": "Kimi Code · Kimi Code Desktop 1.5.1",
+        "url": "https://github.com/MoonshotAI/kimi-code/releases/tag/kimi-code-desktop%401.5.1",
+        "published_at": "2026-11-26T11:54:52+00:00"
+      }
+    },
+    {
+      "id": 47,
+      "name": "GitHub · 智谱 ZCode",
+      "url": "https://api.github.com/repos/zai-org/ZCode/releases?per_page=10",
+      "channel": "AI人工智能",
+      "kind": "official",
+      "status": "ok",
+      "items": 5,
+      "added": 5,
+      "updated": 0,
+      "seconds": 1.69,
+      "newest": {
+        "title": "智谱 ZCode · v4.0.0",
+        "url": "https://github.com/zai-org/ZCode/releases/tag/v4.0.0",
+        "published_at": "2026-11-23T08:14:37+00:00"
+      }
+    },
+    {
+      "id": 48,
+      "name": "韩联社 · 韩国",
+      "url": "https://en.yna.co.kr/RSS/news.xml",
+      "channel": "全球要闻",
+      "kind": "wire",
+      "status": "ok",
+      "items": 60,
+      "added": 60,
+      "updated": 0,
+      "seconds": 3.09,
+      "newest": {
+        "title": "(4th LD) N. Korea's Kim, Xi agree on jointly defending sovereignty, security in Beijing talks: KCNA",
+        "url": "https://en.yna.co.kr/view/AEN20261202001453315",
+        "published_at": "2026-12-02T02:39:49+00:00"
+      }
+    },
+    {
+      "id": 49,
+      "name": "每日新闻 · 日本",
+      "url": "https://mainichi.jp/english/rss/etc/english_latest.rss",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 20,
+      "added": 20,
+      "updated": 0,
+      "seconds": 2.26,
+      "newest": {
+        "title": "Pentagon official indicates US hope for greater defense spending by Japan",
+        "url": "https://mainichi.jp/english/articles/20261202/p2g/00m/0in/014000c",
+        "published_at": null
+      }
+    },
+    {
+      "id": 50,
+      "name": "NDTV · 印度",
+      "url": "https://feeds.feedburner.com/ndtvnews-india-news",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 20,
+      "added": 20,
+      "updated": 0,
+      "seconds": 1.79,
+      "newest": {
+        "title": "CAT 2026 Answer Key LIVE: Check Slot 1, 2, 3 Response Sheet Release Date, Latest Updates",
+        "url": "https://www.ndtv.com/education/cat-2026-answer-key-live-check-slot-1-2-3-response-sheet-release-date-latest-updates-12404701",
+        "published_at": "2026-12-02T02:05:50+00:00"
+      }
+    },
+    {
+      "id": 51,
+      "name": "Times of Israel · 中东",
+      "url": "https://www.timesofisrael.com/feed/",
+      "channel": "国际政治",
+      "kind": "media",
+      "status": "ok",
+      "items": 15,
+      "added": 15,
+      "updated": 0,
+      "seconds": 0.91,
+      "newest": {
+        "title": "Police use water cannon, stun grenades on Haredi protesters outside Jerusalem’s Old City",
+        "url": "https://www.timesofisrael.com/police-use-water-cannon-stun-grenades-on-haredi-protesters-outside-jerusalems-old-city/",
+        "published_at": "2026-12-02T01:21:55+00:00"
+      }
+    },
+    {
+      "id": 52,
+      "name": "CNA · 综合",
+      "url": "https://www.channelnewsasia.com/api/v1/rss-outbound-feed?_format=xml",
+      "channel": "全球要闻",
+      "kind": "media",
+      "status": "ok",
+      "items": 20,
+      "added": 16,
+      "updated": 0,
+      "seconds": 0.87,
+      "newest": {
+        "title": "Commentary: Warren Buffett, titan of the investment world, taught the power of patience in markets",
+        "url": "https://www.channelnewsasia.com/commentary/warren-buffett-investing-world-titan-stock-market-principles-6597921",
+        "published_at": "2026-12-02T02:44:44+00:00"
+      }
+    }
+  ]
+}

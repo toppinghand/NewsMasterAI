@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from backend.app import db
 from backend.app.news_collect import collect, sources
 from backend.app.news_store import init
+from backend.app.news_quality import report as quality_report
 
 
 def json_report(location, started, finished, observed):
@@ -47,6 +48,7 @@ def json_report(location, started, finished, observed):
         channel_counts=channels,
         multi_source_examples=multi,
         results=results,
+        quality=quality_report(30),
     )
     location.parent.mkdir(parents=True, exist_ok=True)
     location.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

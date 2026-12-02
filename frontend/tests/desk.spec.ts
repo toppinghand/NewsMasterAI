@@ -65,6 +65,7 @@ test("预算校验、其他应用费用和余额回读", async ({ page, request 
   await page.getByRole("button", { name: "保存预算" }).click();
   await expect(page.getByRole("alert")).toContainText("预算");
   await page.getByLabel("周期额度", { exact: true }).fill("100");
+  await page.getByLabel("手工核对余额", { exact: false }).fill("100");
   await page.getByLabel("其他应用已用").fill("3");
   await page.getByRole("button", { name: "保存预算" }).click();
   await expect(page.getByRole("status")).toContainText("已保存");
@@ -79,7 +80,7 @@ test("模型与通知缺少设备凭据时清楚反馈", async ({ page }) => {
     page.getByRole("button", { name: "核实可用模型" }),
   ).toBeDisabled();
   await page.getByLabel("授权在当前预算内自动发起付费分析").check();
-  await page.getByRole("button", { name: "保存模型配置" }).click();
+  await page.getByRole("button", { name: "确认启用自动分析" }).click();
   await expect(page.getByRole("alert")).toContainText("密钥");
   await page.goto("/#/notifications");
   await expect(page.getByRole("button", { name: "测试推送" })).toBeDisabled();

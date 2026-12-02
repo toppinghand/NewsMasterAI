@@ -12,9 +12,10 @@ import {
   X,
 } from "lucide-react";
 import { address, go, State, useRoute } from "./shared";
-import { Detail, Digests, Home, Listing } from "./reader";
+import { Detail, DigestEvent, Digests, Home, Listing } from "./reader";
 import { Operations, Settings, Sources, Tracking } from "./manage";
 import { BudgetPage, Notifications } from "./paid";
+import { Onboarding, SetupInvite } from "./onboarding";
 import "./style.css";
 
 const primary = [
@@ -32,6 +33,7 @@ const administration = [
   ["/notifications", "通知中心"],
   ["/ops", "系统运维"],
   ["/settings", "系统设置"],
+  ["/onboarding", "首次使用向导"],
 ];
 const themeKey = "newsmaster-theme";
 function initialTheme() {
@@ -121,7 +123,8 @@ function Shell() {
     };
   }, [admin, search]);
   let page: ReactNode;
-  if (path === "/") page = <Home />;
+  if (path === "/") page = <Home setup={<SetupInvite />} />;
+  else if (path === "/onboarding") page = <Onboarding />;
   else if (["/ai", "/channels", "/library", "/events"].includes(path))
     page = (
       <Listing
@@ -130,7 +133,12 @@ function Shell() {
       />
     );
   else if (/^\/event\/\d+$/.test(path))
-    page = (
+    page = params.has("article") ? (
+      <DigestEvent
+        articleId={Number(params.get("article"))}
+        tab={params.get("tab") || "overview"}
+      />
+    ) : (
       <Detail
         id={Number(path.split("/")[2])}
         tab={params.get("tab") || "overview"}

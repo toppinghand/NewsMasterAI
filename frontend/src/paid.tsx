@@ -1,5 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { BellRing, RefreshCw } from "lucide-react";
+import { ConnectionPanel } from "./connections";
+import {
+  AutoAuthorization,
+  HistoryPanel,
+  RecommendationsPanel,
+} from "./modelProgram";
+import { BillingInsights } from "./billing";
 import {
   api,
   Heading,
@@ -21,6 +28,7 @@ type BudgetCfg = {
   buffer_usd: number;
   external_spent_usd: number;
   manual_remaining_usd: number | null;
+  platform_spent_usd?: number | null;
 };
 interface Usage {
   id: number;
@@ -35,12 +43,15 @@ interface Usage {
   tool_cost_usd: number;
   created_at: string;
   request_id?: string;
+  job_kind?: string;
+  elapsed_ms?: number;
+  cache_write_tokens?: number;
   retry_at?: string;
   event_id?: number;
   digest_id?: number;
   error?: string;
 }
-interface Budget {
+export interface Budget {
   settings: BudgetCfg;
   spent_usd: number;
   held_usd: number;
@@ -51,6 +62,27 @@ interface Budget {
   active: boolean;
   usage: Usage[];
   by_model: { model: string; calls: number; cost_usd: number }[];
+  daily_series?: { day: string; cost_usd: number; calls: number }[];
+  by_task?: { job_kind: string; cost_usd: number; calls: number }[];
+  by_channel?: { channel: string; cost_usd: number; calls: number }[];
+  totals?: Record<string, number>;
+  last_reconciled_at?: string;
+  platform_spent_usd?: number | null;
+  platform_difference_usd?: number | null;
+  first_day_remaining_usd?: number | null;
+  account_confirmed?: boolean;
+  account_status?: string;
+  cycles?: {
+    cycle_start: string;
+    cycle_end: string;
+    limit_usd: number;
+    calls: number;
+    cost_usd: number;
+  }[];
+  average_event_usd?: number | null;
+  estimated_exhaustion_date?: string | null;
+  degradation_level?: string;
+  alerts?: { created_at: string; body: string }[];
 }
 const budgetLabels = {
   limit_usd: "周期额度",
@@ -59,8 +91,9 @@ const budgetLabels = {
   buffer_usd: "安全缓冲",
   external_spent_usd: "其他应用已用",
   manual_remaining_usd: "手工核对余额（可留空）",
+  platform_spent_usd: "平台账单累计支出（可留空）",
 };
-const states: Record<string, string> = {
+export const states: Record<string, string> = {
   reconciled: "已人工核对",
   invalid_output: "输出无效",
   cancelled: "已取消",
@@ -73,23 +106,41 @@ const states: Record<string, string> = {
   retry: "等待重试",
   retryable: "等待重试",
   incompatible: "该模型拒绝请求",
+  quota_exhausted: "平台额度不足",
+  batch_wait: "待集中推送",
+  grouped: "已纳入汇总",
   failed: "失败",
   queued: "排队中",
   sending: "发送中",
   expired: "已过期",
 };
-function BudgetForm({ cfg, refresh }: { cfg: BudgetCfg; refresh: () => void }) {
+export function BudgetForm({
+  cfg,
+  refresh,
+  expanded = false,
+}: {
+  cfg: BudgetCfg;
+  refresh: () => void;
+  expanded?: boolean;
+}) {
   const cmd = useCommand(),
     [rechecked, setRechecked] = useState(false);
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const entries = new FormData(e.currentTarget),
       patch: Record<string, unknown> = {};
-    for (const k of Object.keys(cfg) as (keyof BudgetCfg)[]) {
+    for (const k of [
+      ...Object.keys(budgetLabels),
+      "cycle_start",
+      "cycle_end",
+    ] as (keyof BudgetCfg)[]) {
       if (!entries.has(k)) continue;
       const v = String(entries.get(k)),
         value = k.startsWith("cycle") ? v : v === "" ? null : Number(v);
-      if (value !== cfg[k] || (k === "manual_remaining_usd" && rechecked))
+      if (
+        value !== (cfg[k] ?? null) ||
+        (k === "manual_remaining_usd" && rechecked)
+      )
         patch[k] = value;
     }
     await cmd.run(async () => {
@@ -99,7 +150,7 @@ function BudgetForm({ cfg, refresh }: { cfg: BudgetCfg; refresh: () => void }) {
     }, "周期预算已保存");
   }
   return (
-    <details className="panel">
+    <details className="panel" open={expanded || undefined}>
       <summary>编辑订阅周期与预算</summary>
       <form className="form-content" onSubmit={save}>
         <p className="hint">
@@ -134,7 +185,11 @@ function BudgetForm({ cfg, refresh }: { cfg: BudgetCfg; refresh: () => void }) {
               {t}
               <input
                 name={k}
-                required={k !== "manual_remaining_usd" || rechecked}
+                required={
+                  k === "manual_remaining_usd"
+                    ? rechecked
+                    : k !== "platform_spent_usd"
+                }
                 type="number"
                 min={k === "buffer_usd" ? 5 : 0}
                 step="0.000001"
@@ -238,7 +293,7 @@ export function BudgetPage() {
           本地已计费: money(d.spent_usd),
           "已预留 / 待核对": money(d.held_usd),
           当前可用预算: money(d.available_usd),
-          今日常规预算: money(d.daily_usd),
+          今日剩余常规预算: money(d.daily_usd),
         }).map(([t, v]) => (
           <div key={t}>
             <span>{t}</span>
@@ -283,7 +338,14 @@ export function BudgetPage() {
       <p className="hint">
         此处按本机账本控制请求。共享账户的其他应用也可能产生费用，请按平台账单更新余额。
       </p>
-      <BudgetForm cfg={d.settings} refresh={b.refresh} />
+      <BudgetForm
+        cfg={{
+          ...d.settings,
+          platform_spent_usd: d.platform_spent_usd ?? null,
+        }}
+        refresh={b.refresh}
+      />
+      <BillingInsights d={d} refresh={b.refresh} />
       <Section title="各模型成本">
         {d.by_model.length ? (
           <div className="table-scroll">
@@ -293,6 +355,7 @@ export function BudgetPage() {
                   <th>模型</th>
                   <th>调用次数</th>
                   <th>已计费</th>
+                  <th>费用占比</th>
                 </tr>
               </thead>
               <tbody>
@@ -300,7 +363,20 @@ export function BudgetPage() {
                   <tr key={v.model}>
                     <td>{v.model}</td>
                     <td>{v.calls}</td>
-                    <td>{money(v.cost_usd)}</td>
+                    <td>{money(v.cost_usd, true)}</td>
+                    <td>
+                      {d.spent_usd > 0 && (
+                        <progress
+                          className="model-share"
+                          aria-label={v.model + "费用占比"}
+                          value={v.cost_usd}
+                          max={d.spent_usd}
+                        />
+                      )}
+                      {d.spent_usd > 0
+                        ? ((100 * v.cost_usd) / d.spent_usd).toFixed(1) + "%"
+                        : "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -326,6 +402,8 @@ export function BudgetPage() {
                   {Object.entries({
                     "输入 Token": r.input_tokens,
                     缓存输入: r.cached_tokens,
+                    缓存写入: r.cache_write_tokens,
+                    "请求耗时（毫秒）": r.elapsed_ms,
                     "输出 Token": r.output_tokens,
                     "其中推理 Token": r.reasoning_tokens,
                     预留估算: money(r.estimated_usd, true),
@@ -362,7 +440,7 @@ export function BudgetPage() {
     </>
   );
 }
-interface Tier {
+export interface Tier {
   tier: number;
   model: string;
   input_price: number;
@@ -371,20 +449,37 @@ interface Tier {
   max_output_tokens: number;
   daily_limit: number;
   reasoning: string;
+  max_input_tokens?: number;
+  timeout_seconds?: number;
+  retries?: number;
+  concurrency?: number;
+  allow_fallback?: boolean;
+  price_checked_at?: string;
+  cache_write_price?: number;
 }
-interface ModelConfig {
+export interface ModelConfig {
   enabled: boolean;
   key_configured: boolean;
   base_url: string;
   tiers: Tier[];
   verified_models: string[];
   verified_at?: string;
+  generation_trials?: {
+    model: string;
+    reasoning: string;
+    verified_at: string;
+    provenance: string;
+  }[];
 }
 const costs: Record<
   | "input_price"
   | "cached_price"
   | "output_price"
   | "max_output_tokens"
+  | "max_input_tokens"
+  | "timeout_seconds"
+  | "retries"
+  | "concurrency"
   | "daily_limit",
   string
 > = {
@@ -393,6 +488,10 @@ const costs: Record<
   output_price: "输出单价",
   max_output_tokens: "最大输出 Token",
   daily_limit: "每日事件上限",
+  max_input_tokens: "最大输入 Token",
+  timeout_seconds: "请求超时（秒）",
+  retries: "明确未计费时的重试次数",
+  concurrency: "并发上限",
 };
 function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
   const cmd = useCommand();
@@ -406,15 +505,31 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
       ),
       model: String(f.get("model" + t.tier) || "").trim(),
       reasoning: String(f.get("reason" + t.tier) || ""),
+      cache_write_price: f.get("cacheWrite" + t.tier)
+        ? Number(f.get("cacheWrite" + t.tier))
+        : null,
+      allow_fallback: f.has("fallback" + t.tier),
+      price_checked_at: f.has("priceConfirm" + t.tier)
+        ? new Intl.DateTimeFormat("sv-SE", {
+            timeZone: "Asia/Shanghai",
+          }).format(new Date())
+        : ["model", "input_price", "cached_price", "output_price"].some(
+              (k) =>
+                String(f.get(k + t.tier) ?? "") !==
+                String(t[k as keyof Tier] ?? ""),
+            ) ||
+            String(f.get("cacheWrite" + t.tier) ?? "") !==
+              String(t.cache_write_price ?? "")
+          ? null
+          : t.price_checked_at,
     }));
     await cmd.run(async () => {
       await api("/models", "PUT", {
-        enabled: f.has("enable"),
-        base_url: String(f.get("base")).trim(),
         tiers,
+        enabled: false,
       });
       refresh();
-    }, "模型配置已保存");
+    }, "模型配置已保存，自动付费分析已暂停");
   }
   return (
     <div>
@@ -438,107 +553,146 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
             核实可用模型
           </button>
         </div>
-        <form className="editor" onSubmit={save}>
-          <div className="form-grid">
-            <label>
-              OpenAI API 地址
-              <input
-                name="base"
-                type="url"
-                required
-                defaultValue={d.base_url}
-              />
-            </label>
-          </div>
-          <p className="hint">
-            价格按美元 / 百万 Token
-            填写。模型名称采用账户核实结果，密钥通过本机私有配置读取。
-          </p>
-          <datalist id="models">
-            {d.verified_models.map((v) => (
-              <option key={v} value={v} />
-            ))}
-          </datalist>
-          {d.tiers.map((t) => (
-            <fieldset key={t.tier}>
-              <legend>
-                {
-                  [
-                    "",
-                    "一级 · 翻译与摘要",
-                    "二级 · 多来源分析",
-                    "三级 · 深度研究",
-                  ][t.tier]
-                }
-              </legend>
-              <div className="form-grid weights">
-                <label>
-                  模型 ID
-                  <input
-                    name={"model" + t.tier}
-                    defaultValue={t.model}
-                    list="models"
-                    placeholder="从账户可用模型中选择"
-                    autoComplete="off"
-                  />
-                </label>
-                {Object.entries(costs).map(([k, l]) => (
-                  <label key={k}>
-                    {l}
+        <details className="panel">
+          <summary>手动配置与价格核对</summary>
+          <form className="editor form-content" onSubmit={save}>
+            <p className="hint">
+              手工参数按美元 / 百万 Token
+              填写。保存后自动分析暂停，请在核对配置后单独授权。
+            </p>
+            <datalist id="models">
+              {d.verified_models.map((v) => (
+                <option key={v} value={v} />
+              ))}
+            </datalist>
+            {d.tiers.map((t) => (
+              <fieldset key={t.tier}>
+                <legend>
+                  {
+                    [
+                      "",
+                      "一级 · 翻译与摘要",
+                      "二级 · 多来源分析",
+                      "三级 · 深度研究",
+                    ][t.tier]
+                  }
+                </legend>
+                <div className="form-grid weights">
+                  <label>
+                    模型 ID
                     <input
-                      type="number"
-                      name={k + t.tier}
-                      min={k === "max_output_tokens" ? 128 : 0}
-                      max={
-                        k === "max_output_tokens"
-                          ? 16000
-                          : k === "daily_limit"
-                            ? 20000
-                            : 10000
-                      }
-                      step={k.includes("price") ? "any" : "1"}
-                      required
-                      defaultValue={t[k as keyof typeof costs]}
+                      name={"model" + t.tier}
+                      defaultValue={t.model}
+                      list="models"
+                      placeholder="从账户可用模型中选择"
+                      autoComplete="off"
                     />
                   </label>
-                ))}
-                <label>
-                  推理等级
-                  <select
-                    name={"reason" + t.tier}
-                    defaultValue={t.reasoning || ""}
-                  >
-                    {Object.entries({
-                      "": "模型默认",
-                      none: "无",
-                      low: "低",
-                      medium: "中",
-                      high: "高",
-                      xhigh: "极高",
-                    }).map(([v, l]) => (
-                      <option value={v} key={v}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </fieldset>
-          ))}
-          <div className="checks">
-            <label>
-              <input name="enable" type="checkbox" defaultChecked={d.enabled} />
-              授权在当前预算内自动发起付费分析
-            </label>
-          </div>
-          <p className="hint">
-            首次启用或重新启用时，也会补分析最近 36 小时内最多 50
-            条高分事件。补分析仅写入本机，不推送到手机。
-          </p>
-          <button className="primary" disabled={cmd.busy}>
-            保存模型配置
-          </button>
-        </form>
+                  {Object.entries(costs).map(([k, l]) => (
+                    <label key={k}>
+                      {l}
+                      <input
+                        type="number"
+                        name={k + t.tier}
+                        min={
+                          (
+                            {
+                              max_output_tokens: 128,
+                              max_input_tokens: 4096,
+                              timeout_seconds: 5,
+                              concurrency: 1,
+                            } as Record<string, number>
+                          )[k] ?? 0
+                        }
+                        max={
+                          (
+                            {
+                              max_output_tokens: 16000,
+                              max_input_tokens: 64000,
+                              timeout_seconds: 120,
+                              retries: 2,
+                              concurrency: 8,
+                              daily_limit: 20000,
+                            } as Record<string, number>
+                          )[k]
+                        }
+                        step={k.includes("price") ? "any" : "1"}
+                        placeholder={k.includes("price") ? "待核实" : undefined}
+                        required={!k.includes("price")}
+                        defaultValue={
+                          k.includes("price") &&
+                          !t.model &&
+                          !t[k as keyof typeof costs]
+                            ? ""
+                            : (t[k as keyof typeof costs] ??
+                              (
+                                {
+                                  max_input_tokens: 12000,
+                                  timeout_seconds: 45,
+                                  retries: 1,
+                                  concurrency: 1,
+                                } as Record<string, number>
+                              )[k])
+                        }
+                      />
+                    </label>
+                  ))}
+                  <label>
+                    缓存写入单价（如适用）
+                    <input
+                      type="number"
+                      name={"cacheWrite" + t.tier}
+                      min="0.000001"
+                      step="any"
+                      defaultValue={t.cache_write_price ?? ""}
+                    />
+                  </label>
+                  <label>
+                    推理等级
+                    <select
+                      name={"reason" + t.tier}
+                      defaultValue={t.reasoning || ""}
+                    >
+                      {Object.entries({
+                        "": "模型默认",
+                        none: "无",
+                        low: "低",
+                        medium: "中",
+                        high: "高",
+                        xhigh: "极高",
+                        max: "最大",
+                      }).map(([v, l]) => (
+                        <option value={v} key={v}>
+                          {l}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                <div className="checks">
+                  <label>
+                    <input
+                      type="checkbox"
+                      name={"fallback" + t.tier}
+                      defaultChecked={t.allow_fallback ?? true}
+                    />
+                    允许安全降级
+                  </label>
+                  <label>
+                    <input type="checkbox" name={"priceConfirm" + t.tier} />
+                    已根据官方定价核实本级价格
+                  </label>
+                </div>
+                <p className="hint">
+                  价格核对日期 {t.price_checked_at || "待核实"}
+                </p>
+              </fieldset>
+            ))}
+            <button className="primary" disabled={cmd.busy}>
+              保存模型配置
+            </button>
+          </form>
+        </details>
         {cmd.feedback}
       </Section>
     </div>
@@ -551,7 +705,13 @@ interface TestResult {
   result?: { title_zh?: string; summary_zh?: string };
   error?: string;
 }
-function PaidTest({ d }: { d: ModelConfig }) {
+export function PaidTest({
+  d,
+  expanded = false,
+}: {
+  d: ModelConfig;
+  expanded?: boolean;
+}) {
   const valid = d.tiers.filter(
     (t) =>
       t.model &&
@@ -559,13 +719,14 @@ function PaidTest({ d }: { d: ModelConfig }) {
       t.input_price > 0 &&
       t.output_price > 0,
   );
-  const [choice, choose] = useState(0),
+  const [eventId, setEventId] = useState(""),
+    [choice, choose] = useState(0),
     [confirmed, setConfirm] = useState(false),
     [result, setResult] = useState<TestResult | null>(null),
     cmd = useCommand();
   const tier = valid.find((t) => t.tier === choice) || valid[0];
   return (
-    <details className="panel">
+    <details className="panel" open={expanded || undefined}>
       <summary>真实模型验收</summary>
       <div className="form-content">
         <p>
@@ -590,7 +751,30 @@ function PaidTest({ d }: { d: ModelConfig }) {
                 ))}
               </select>
             </label>{" "}
-            <button disabled={cmd.busy} onClick={() => setConfirm(true)}>
+            <label>
+              样本事件编号（可留空）
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={eventId}
+                onChange={(e) => {
+                  setEventId(e.target.value);
+                  setConfirm(false);
+                }}
+              />
+            </label>
+            <button
+              disabled={
+                cmd.busy ||
+                Boolean(
+                  eventId &&
+                  (!Number.isSafeInteger(Number(eventId)) ||
+                    Number(eventId) < 1),
+                )
+              }
+              onClick={() => setConfirm(true)}
+            >
               准备真实测试
             </button>
             {confirmed && (
@@ -608,6 +792,7 @@ function PaidTest({ d }: { d: ModelConfig }) {
                       setConfirm(false);
                       const r = await api<TestResult>("/models/test", "POST", {
                         tier: tier.tier,
+                        ...(eventId ? { event_id: Number(eventId) } : {}),
                       });
                       setResult(r);
                       if (r.error) throw Error(r.error);
@@ -642,23 +827,33 @@ function PaidTest({ d }: { d: ModelConfig }) {
   );
 }
 export function Models() {
-  const m = useData<ModelConfig>("/models");
+  const [version, setVersion] = useState(0);
+  const m = useData<ModelConfig>("/models", version);
+  const reload = () => setVersion((v) => v + 1);
   return m.error ? (
     <State error={m.error} retry={m.refresh} />
   ) : !m.data ? (
     <State loading />
   ) : (
     <>
-      <ModelForm d={m.data} refresh={m.refresh} />
+      <RecommendationsPanel refresh={reload} version={version} />
+      <AutoAuthorization d={m.data} refresh={reload} />
+      <ModelForm
+        key={JSON.stringify(m.data.tiers)}
+        d={m.data}
+        refresh={reload}
+      />
+      <HistoryPanel />
       <PaidTest d={m.data} />
     </>
   );
 }
-interface NoticeCfg {
+export interface NoticeCfg {
   enabled: boolean;
   quiet_start: string;
   quiet_end: string;
   break_quiet: boolean;
+  a_mode?: "immediate" | "digest";
   daily_limit: number;
   s_score: number;
   a_score: number;
@@ -676,11 +871,22 @@ interface NoticeData {
     error?: string;
     created_at: string;
     sent_at?: string;
+    device_confirmed_at?: string;
+    requested_at?: string;
+    claimed_at?: string;
     next_at?: string;
     url?: string;
   }[];
 }
-function NoticeForm({ cfg, refresh }: { cfg: NoticeCfg; refresh: () => void }) {
+export function NoticeForm({
+  cfg,
+  refresh,
+  expanded = false,
+}: {
+  cfg: NoticeCfg;
+  refresh: () => void;
+  expanded?: boolean;
+}) {
   const cmd = useCommand();
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -694,15 +900,23 @@ function NoticeForm({ cfg, refresh }: { cfg: NoticeCfg; refresh: () => void }) {
         s_score: Number(f.get("s")),
         a_score: Number(f.get("a")),
         break_quiet: f.has("urgent"),
+        a_mode: f.get("a_mode"),
       });
       refresh();
     }, "推送设置已保存");
   }
   return (
-    <details className="panel">
+    <details className="panel" open={expanded || undefined}>
       <summary>推送规则与免打扰</summary>
       <form onSubmit={save} className="form-content">
         <div className="form-grid">
+          <label>
+            A 级通知方式
+            <select name="a_mode" defaultValue={cfg.a_mode || "immediate"}>
+              <option value="immediate">立即推送</option>
+              <option value="digest">仅进入简报</option>
+            </select>
+          </label>
           <label>
             免打扰开始
             <input
@@ -795,7 +1009,7 @@ export function Notifications() {
       >
         {d && (
           <button
-            disabled={cmd.busy || !d.key_configured || !d.settings.enabled}
+            disabled={cmd.busy || !d.key_configured}
             onClick={() => setConfirm(true)}
           >
             <BellRing size={15} />
@@ -809,9 +1023,10 @@ export function Notifications() {
         <State loading />
       ) : (
         <>
+          <ConnectionPanel service="bark" onChange={n.refresh} />
           <div className="status-line">
             <span className={"signal " + (d.settings.enabled ? "good" : "")}>
-              {d.settings.enabled ? "推送已启用" : "推送已关闭"}
+              {d.settings.enabled ? "自动推送已启用" : "自动推送已关闭"}
             </span>
             <span>
               {d.key_configured
@@ -866,6 +1081,29 @@ export function Notifications() {
                         r.next_at &&
                         " · 下次重试 " + stamp(r.next_at, "full")}
                     </small>
+                    {r.status === "sent" &&
+                      (r.device_confirmed_at ? (
+                        <p className="hint">
+                          用户已在手机确认 ·{" "}
+                          {stamp(r.device_confirmed_at, "full")}
+                        </p>
+                      ) : (
+                        <button
+                          disabled={cmd.busy}
+                          onClick={() =>
+                            cmd.run(async () => {
+                              await api(
+                                "/notifications/" + r.id + "/confirm-receipt",
+                                "POST",
+                                {},
+                              );
+                              n.refresh();
+                            }, "已记录用户确认收件")
+                          }
+                        >
+                          我已在 iPhone 收到
+                        </button>
+                      ))}
                     {r.error && <p className="warn">{r.error}</p>}
                     {safeUrl(r.url) && (
                       <a href={safeUrl(r.url)} rel="noreferrer" target="_blank">

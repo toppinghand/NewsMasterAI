@@ -69,7 +69,7 @@ def isolated(tmp_path, monkeypatch):
     db.DATA_DIR, db.engine = old, old_engine
 
 
-def configure(monkeypatch, tier_ids=(1, 2, 3)):
+def configure(monkeypatch, tier_ids=(1, 2, 3), *, existing=False):
     monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
     monkeypatch.setenv("BARK_DEVICE_KEY", "test-only-device")
 
@@ -82,8 +82,43 @@ def configure(monkeypatch, tier_ids=(1, 2, 3)):
     tiers = cfg["tiers"]
     for t in tiers:
         if t["tier"] in tier_ids:
-            t.update(model=f"fixture-{t['tier']}", input_price=2, cached_price=0.5, output_price=10)
+            t.update(
+                model=f"fixture-{t['tier']}",
+                input_price=2,
+                cached_price=0.5,
+                output_price=10,
+                cache_write_price=2,
+                price_checked_at=ledger.local_today().isoformat(),
+            )
+    # These fixtures model a new arrival unless the caller explicitly seeds historical news.
+    arriving = {}
+    if not existing:
+        with db.write() as conn:
+            for table in ("articles", "digests"):
+                arriving[table] = [tuple(r) for r in conn.exec_driver_sql(f"SELECT * FROM {table}")]
+                conn.exec_driver_sql(f"DELETE FROM {table}")
+    api.put_budget({"manual_remaining_usd": 100})
+    # The generated fixture models stand in for a previously compatibility-tested vendor.
+    with db.write() as conn:
+        for tier in tiers:
+            if tier["model"]:
+                conn.exec_driver_sql(
+                    "INSERT OR REPLACE INTO model_trials VALUES(?,?,?,?,?)",
+                    (
+                        api.credentials.identity("openai"),
+                        tier["model"],
+                        tier["reasoning"],
+                        db.now(),
+                        "compatible",
+                    ),
+                )
     api.put_models({"enabled": True, "tiers": tiers})
+    with db.write() as conn:
+        for table, rows in arriving.items():
+            for values in rows:
+                conn.exec_driver_sql(
+                    f"INSERT INTO {table} VALUES(" + ",".join("?" for _ in values) + ")", values
+                )
     api.put_notifications({"enabled": True, "quiet_start": "00:00", "quiet_end": "00:00"})
     return tiers
 
@@ -349,9 +384,7 @@ def test_invalid_settings_no_leak(isolated, monkeypatch):
 def test_expired_cycle_stops_spending(isolated, monkeypatch):
     configure(monkeypatch)
     today = ledger.local_today()
-    api.put_budget(
-        {"cycle_start": (today - timedelta(days=28)).isoformat(), "cycle_end": today.isoformat()}
-    )
+    api.put_budget({"cycle_start": (today - timedelta(days=28)).isoformat(), "cycle_end": today.isoformat()})
     assert not api.get_budget()["active"]
     assert run(api.process_event(1))["status"] == "budget"
 
@@ -366,9 +399,7 @@ def test_routing_complexity_and_model_health():
 
 def test_overnight_quiet_hours_and_daily_limit(isolated, monkeypatch):
     configure(monkeypatch)
-    cfg = api.put_notifications({"quiet_start": "22:00", "quiet_end": "07:00", "daily_limit": 1})[
-        "settings"
-    ]
+    cfg = api.put_notifications({"quiet_start": "22:00", "quiet_end": "07:00", "daily_limit": 1})["settings"]
     instant = datetime(2026, 11, 30, 15, 15, tzinfo=timezone.utc)
     assert datetime.fromisoformat(push.quiet_until(cfg, "A", instant)).astimezone(
         ledger.SHANGHAI
@@ -558,18 +589,29 @@ def test_one_dollar_test_ceiling_applies_across_models_concurrently(isolated, mo
 
 
 def test_enabling_backfills_recent_only_and_never_pushes(isolated, monkeypatch):
-    configure(monkeypatch)
+    from backend.app import intelligence_batches as batches
+
+    configure(monkeypatch, existing=True)
+    selection = batches.Selection(hours=36, max_usd=0.5)
+    with db.read() as conn:
+        assert not db.rows(conn, "SELECT * FROM jobs WHERE kind='analysis_only'")
+    assert run(api.process_event(1))["status"] == "before_activation"
+    assert api.get_budget()["usage"] == []
+    batch = batches.create(
+        selection.model_copy(update={"preview_token": batches.preview(selection)["preview_token"]})
+    )
     with db.read() as conn:
         jobs = db.rows(conn, "SELECT kind,payload FROM jobs WHERE kind='analysis_only'")
-    assert len(jobs) == 1 and json.loads(jobs[0]["payload"]) == [1]
+    assert len(jobs) == 1 and json.loads(jobs[0]["payload"]) == [1, batch["id"], 1]
 
     async def response(*args, **kwargs):
         return model_response()
 
     monkeypatch.setattr(transport, "send_http", response)
-    assert run(api.process_analysis_only(1))["status"] == "success"
-    assert api.notifications()["items"] == []
-    assert run(api.process_analysis_only(1))["status"] == "already_processed"
+    before = len(api.notifications()["items"])
+    assert run(api.process_analysis_only(1, batch["id"], 1))["status"] == "success"
+    assert len(api.notifications()["items"]) == before
+    assert run(api.process_analysis_only(1, batch["id"], 1))["status"] == "already_processed"
     api.put_models({"enabled": False})
     assert api.put_models({"enabled": True})["backfill_queued"] == 0
 
@@ -585,10 +627,14 @@ def test_backfill_selects_at_most_fifty_fresh_events(isolated, monkeypatch):
                 "INSERT INTO articles SELECT ?,?,source_id,title,url,summary,published_at,collected_at,NULL FROM articles WHERE id=10",
                 (i + 100, i),
             )
-        conn.exec_driver_sql(
-            "UPDATE articles SET published_at='2000-01-01T00:00:00+00:00' WHERE event_id=64"
-        )
-    configure(monkeypatch)
+        conn.exec_driver_sql("UPDATE articles SET published_at='2000-01-01T00:00:00+00:00' WHERE event_id=64")
+    from backend.app import intelligence_batches as batches
+
+    configure(monkeypatch, existing=True)
+    selection = batches.Selection(hours=36, max_usd=1)
+    batches.create(
+        selection.model_copy(update={"preview_token": batches.preview(selection)["preview_token"]})
+    )
     with db.read() as conn:
         ids = [
             json.loads(x[0])[0]
@@ -625,4 +671,4 @@ def test_old_story_new_publisher_revision_is_eligible(isolated, monkeypatch):
         return model_response()
 
     monkeypatch.setattr(transport, "send_http", response)
-    assert run(api.process_analysis_only(1))["status"] == "success"
+    assert run(api.process_event(1))["status"] == "success"

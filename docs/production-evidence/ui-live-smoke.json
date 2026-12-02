@@ -1,0 +1,16 @@
+{
+  "time_utc": "2026-12-02T03:10:56.627705+00:00",
+  "origin": "http://127.0.0.1:8765",
+  "screens": [
+    "#/settings",
+    "#/notifications",
+    "#/budget",
+    "#/onboarding",
+    "#/ops"
+  ],
+  "writes": [],
+  "page_errors": [],
+  "browser": "157.0.4341.60",
+  "script": "/assets/index-Cb_ymwWE.js",
+  "css": "/assets/index-iioFR0wV.css"
+}

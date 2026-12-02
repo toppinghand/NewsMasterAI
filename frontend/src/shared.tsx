@@ -42,6 +42,8 @@ export interface EventRow {
   topic?: string;
   score_reasons?: Record<string, number>;
   read_at?: string;
+  evidence_type?: string;
+  evidence_basis?: string;
 }
 export interface Article {
   id: number;
@@ -57,6 +59,11 @@ export interface Article {
   updated_at?: string;
   agency?: string;
   observed_via?: string[];
+  evidence_type?: string;
+  evidence_basis?: string;
+  announced_at?: string;
+  announced_precision?: string;
+  occurred_at?: string;
 }
 export interface Source {
   id: number;
@@ -84,6 +91,7 @@ export interface Digest {
     url: string;
     source_name: string;
     channel?: string;
+    article_id?: number;
   }[];
 }
 export interface Rule {
@@ -179,17 +187,43 @@ export function fmtError(d: unknown): string {
       .join("；");
   return "服务无法处理请求";
 }
+let pendingSession: Promise<string> | undefined;
+function localSession() {
+  if (!pendingSession) {
+    pendingSession = fetch("/api/connections/session", {
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+    })
+      .then(async (response) => {
+        if (!response.ok)
+          throw Error("无法建立本机管理会话，请刷新页面后重试。");
+        const session = await response.json();
+        if (typeof session.token !== "string" || !session.token)
+          throw Error("本机管理会话无效，请刷新页面。");
+        return session.token as string;
+      })
+      .finally(() => {
+        pendingSession = undefined;
+      });
+  }
+  return pendingSession;
+}
 export async function api<T>(
   path: string,
   method = "GET",
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<T> {
+  const headers = new Headers();
+  if (body !== undefined) headers.set("Content-Type", "application/json");
+  if (method !== "GET") headers.set("X-NewsMaster-Token", await localSession());
   const response = await fetch("/api" + path, {
     method,
     signal,
-    headers:
-      body !== undefined ? { "Content-Type": "application/json" } : undefined,
+    headers,
+    credentials: "same-origin",
+    redirect: "error",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => null);
@@ -459,6 +493,9 @@ export function EventList({ items }: { items: EventRow[] }) {
               <Meta e={e} />
               <span className="story-confidence">
                 {e.confidence}
+                {e.evidence_type && e.evidence_type !== e.confidence
+                  ? " · " + e.evidence_type
+                  : ""}
                 {e.independent_count != null && e.independent_count > 1
                   ? " · " + e.independent_count + " 个独立来源"
                   : ""}

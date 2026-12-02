@@ -1,0 +1,22 @@
+{
+  "frozen_utc": "2026-12-02T03:04:26.000279+00:00",
+  "hashes": {
+    "backend/app/news_lexical.py": "0986d21e1a49461e6992f5f059d79482f11d94d60f59462f1fbb3b45a5ee47eb",
+    "backend/app/news_facts.py": "5d18b21685359e1bf9a90c3375cc5f3b51dc50756db6cbc5c89300c5469e971d",
+    "backend/app/news_store.py": "5b887c25e1155c013af28a4bacd636c5a870a1924cb045aebaa49ac6422002b6",
+    "backend/app/lexicons/news-zh-en.tsv.gz": "0cfecf6eeb06f9edef6849fb725a70b35be841d642b497bbcbde538a34cf2269"
+  },
+  "protocol": "封存第一阶段24对。第二阶段通用中英词典+标题/导语证据，未增加人名或针对封存结果的事件例外。额外使用未阅且与标注日期分隔的独立归档新闻窗口；各套指标分别呈现。",
+  "final_fixture_correction": {
+    "utc": "2026-12-02T03:20:23.215148+00:00",
+    "reason": "独立的议会批准机场铁路建设提案回归发现 CEDICT 同义词分号被漏解析，同时让报纸每日同题及采访对象等既有排除条件作用于全部匹配分支。最终以原样本重播，全部结果与第二轮冻结结果均保留。",
+    "files": {
+      "backend/app/news_lexical.py": "7845b5cb851c669ccbab603125d708bfbf0890373357e16bb40054eb7a54a8ab",
+      "backend/app/news_facts.py": "5d18b21685359e1bf9a90c3375cc5f3b51dc50756db6cbc5c89300c5469e971d",
+      "backend/app/news_store.py": "c19e10b09860ed61abc81f5703add31cb11160d15c3ada5d9b7760e991f5109f",
+      "backend/app/lexicons/news-zh-en.tsv.gz": "a5d2f3b80a65c8ab95304abe24568eb0311bf5fe405b208d01ea78f170c88ecf",
+      "scripts/build_news_lexicon.py": "d6e856d919944082fa9ccdea6aca238ccb3d1d2bdf501a03d6d4feca5d0ee105",
+      "backend/tests/test_production_news.py": "183a3d6296da97655de8d9997975bb75eee05b89cfa42f23bd150a4d22e42630"
+    }
+  }
+}

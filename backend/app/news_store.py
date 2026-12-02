@@ -19,6 +19,8 @@ from .news_language import (
     words,
 )
 from .news_parse import agency
+from . import news_quality, news_edits
+from . import news_facts, news_lexical
 
 UTC = timezone.utc
 DDL = [
@@ -81,11 +83,18 @@ def init():
     with db.write() as conn:
         for sql in DDL:
             conn.exec_driver_sql(sql)
+        conn.exec_driver_sql(news_quality.DDL)
+        for sql in news_edits.DDL:
+            conn.exec_driver_sql(sql)
         conn.exec_driver_sql("""INSERT OR IGNORE INTO article_feeds(article_id,source_id,first_seen)
            SELECT a.id,a.source_id,a.collected_at FROM articles a WHERE NOT EXISTS
            (SELECT 1 FROM article_feeds f WHERE f.article_id=a.id AND f.source_id=a.source_id)""")
         for tab in ("articles", "events"):
             existing = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(" + tab + ")")}
+            if tab == "articles" and "occurred_at" not in existing:
+                conn.exec_driver_sql("ALTER TABLE articles ADD COLUMN occurred_at TEXT")
+                conn.exec_driver_sql("""UPDATE articles SET occurred_at=(SELECT e.occurred_at FROM events e WHERE e.origin_url=articles.url)
+                   WHERE url IN (SELECT origin_url FROM events WHERE occurred_at IS NOT NULL)""")
             if "published_precision" not in existing:
                 conn.exec_driver_sql(
                     "ALTER TABLE " + tab + " ADD COLUMN published_precision TEXT NOT NULL DEFAULT 'instant'"
@@ -98,6 +107,16 @@ def init():
                               VALUES(?,?,?,?,?,?,?)""",
             CATALOG,
         )
+        if not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=6").scalar():
+            conn.exec_driver_sql(
+                "UPDATE sources SET fallback=? WHERE name=? AND fallback=?",
+                [
+                    ("Hacker News · Algolia", "Hacker News", "IT之家"),
+                    ("Hacker News · Algolia", "Reddit · 本地大模型", "Hacker News"),
+                    ("CNA · 综合", "CNA · 亚洲", "中新网 · 国际"),
+                ],
+            )
+            conn.exec_driver_sql("INSERT INTO news_index_meta(version) VALUES(6)")
         if not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=2").scalar():
             _refresh_existing(conn)
             conn.exec_driver_sql("INSERT OR IGNORE INTO news_index_meta(version) VALUES(1),(2),(3)")
@@ -114,6 +133,33 @@ def init():
                         "INSERT OR IGNORE INTO event_keys VALUES(?,?)", (event_id, "d:" + disruption["key"])
                     )
             conn.exec_driver_sql("INSERT INTO news_index_meta(version) VALUES(3)")
+        if not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=4").scalar():
+            for eid, title, summary in conn.exec_driver_sql("SELECT id,title,summary FROM events"):
+                facts = news_facts.bilingual_facts(title, summary)
+                if facts:
+                    conn.exec_driver_sql(
+                        "UPDATE events SET features=json_set(features,'$.bilingual_facts',json(?)) WHERE id=?",
+                        (dump(facts), eid),
+                    )
+                    conn.exec_driver_sql(
+                        "INSERT OR IGNORE INTO event_keys VALUES(?,?)",
+                        [(eid, "f:" + s) for s in facts["subject"]],
+                    )
+            conn.exec_driver_sql("INSERT INTO news_index_meta VALUES(4)")
+        if not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=7").scalar():
+            conn.exec_driver_sql("DELETE FROM event_keys WHERE token GLOB 'x:*'")
+            for eid, title, summary in conn.exec_driver_sql("SELECT id,title,summary FROM events"):
+                lex = news_lexical.signature(title, summary)
+                conn.exec_driver_sql(
+                    "UPDATE events SET features=json_set(features,'$.lexical',json(?)) WHERE id=?",
+                    (dump(lex), eid),
+                )
+                terms = lexical_keys(lex)
+                if terms:
+                    conn.exec_driver_sql(
+                        "INSERT OR IGNORE INTO event_keys VALUES(?,?)", [(eid, k) for k in terms]
+                    )
+            conn.exec_driver_sql("INSERT OR IGNORE INTO news_index_meta VALUES(5),(7)")
 
 
 def confidence(kind, origins, title):
@@ -126,10 +172,18 @@ def confidence(kind, origins, title):
     return "多来源报道" if origins >= 2 else "媒体报道"
 
 
+def lexical_keys(lex):
+    return ["x:" + t for t in sorted(lex["head"], key=lambda t: (-len(t), t))[:18]]
+
+
 def keys(f):
     high = ["e:" + x for x in f["entities"]] + ["p:" + x for x in f["products"]]
     if f.get("disruption"):
         high.append("d:" + f["disruption"]["key"])
+    if f.get("bilingual_facts"):
+        high.extend("f:" + s for s in f["bilingual_facts"]["subject"])
+    if f.get("lexical"):
+        high.extend(lexical_keys(f["lexical"]))
     return high + ["t:" + x for x in sorted(f["tokens"], key=lambda x: (-len(x), x))[:25]]
 
 
@@ -199,6 +253,15 @@ def find_event(conn, a, f, stamp):
     # Commit IDs represent distinct changes even when a maintainer reuses a message.
     if re.search(r"/commit/[0-9a-f]{7,64}(?:/|$)", a["url"]):
         return None
+    new_tag = re.fullmatch(r"https://github\.com/([^/]+/[^/]+)/releases/tag/(.+)", a["url"], re.I)
+
+    def other_release(url):
+        return (
+            new_tag
+            and url.startswith("https://github.com/" + new_tag[1] + "/releases/tag/")
+            and url != a["url"]
+        )
+
     if f.get("disruption"):
         # Publication instants (not collection or revision times) bound the match.
         # If multiple events fit, keep the new account separate.
@@ -224,12 +287,12 @@ def find_event(conn, a, f, stamp):
     if len(a["summary"]) >= 68:
         matches = db.rows(
             conn,
-            """SELECT event_id,title,coalesce(updated_at,published_at) AS dated
+            """SELECT event_id,title,url,coalesce(updated_at,published_at) AS dated
                      FROM articles WHERE body_fp=? ORDER BY id DESC LIMIT 12""",
             (fingerprint(a["summary"]),),
         )
         for match in matches:
-            if incident(match["title"]):
+            if incident(match["title"]) or other_release(match["url"]):
                 continue
             if match["dated"] and abs(
                 datetime.fromisoformat(stamp) - datetime.fromisoformat(match["dated"])
@@ -257,15 +320,17 @@ def find_event(conn, a, f, stamp):
     slots = ",".join("?" for _ in terms)
     candidates = db.rows(
         conn,
-        f"""SELECT e.id,e.features,e.title,e.summary,e.updated_at,count(*) AS shared FROM event_keys k
+        f"""SELECT e.id,e.features,e.title,e.summary,e.updated_at,e.origin_url,e.published_at,count(*) AS shared FROM event_keys k
       JOIN events e ON e.id=k.event_id WHERE k.token IN ({slots}) AND e.updated_at BETWEEN ? AND ?
       GROUP BY e.id ORDER BY shared DESC,e.updated_at DESC LIMIT 32""",
         (*terms, *interval),
     )
     best = (0, None)
+    fact_matches = []
+    lexical_matches = []
     for c in candidates:
         previous = json.loads(c["features"])
-        if previous.get("disruption"):
+        if previous.get("disruption") or other_release(c["origin_url"]):
             continue
         if c["title"].casefold() == a["title"].casefold():
             if (
@@ -289,10 +354,29 @@ def find_event(conn, a, f, stamp):
                 != c["title"].casefold().split("interview with ")[-1]
             ):
                 continue
+        if (
+            a["published_at"]
+            and c["published_at"]
+            and abs(datetime.fromisoformat(a["published_at"]) - datetime.fromisoformat(c["published_at"]))
+            <= timedelta(hours=36)
+            and not conflicting_details(f, previous)
+        ):
+            if news_facts.compatible(f.get("bilingual_facts"), previous.get("bilingual_facts")):
+                fact_matches.append(c["id"])
+            strength = news_lexical.agreement(f.get("lexical"), previous.get("lexical"))
+            if strength:
+                lexical_matches.append((strength, c["id"]))
         sim = similarity(f, previous)
         if sim > best[0]:
             best = (sim, c["id"])
-    return best[1]
+    if best[1] or fact_matches:
+        return best[1] or (fact_matches[0] if len(fact_matches) == 1 else None)
+    lexical_matches.sort(reverse=True)
+    if lexical_matches and (
+        len(lexical_matches) == 1 or lexical_matches[0][0] - lexical_matches[1][0] >= 0.12
+    ):
+        return lexical_matches[0][1]
+    return None
 
 
 def substantive(a, prev, equivalent=False):
@@ -313,6 +397,10 @@ def ingest(conn, source, a, collected=None):
     collected = collected or db.now()
     old = db.one(conn, "SELECT * FROM articles WHERE url=?", (a["url"],))
     if old and a.get("occurred_at"):
+        conn.exec_driver_sql(
+            "UPDATE articles SET occurred_at=coalesce(occurred_at,?) WHERE id=?",
+            (a["occurred_at"], old["id"]),
+        )
         conn.exec_driver_sql(
             "UPDATE events SET occurred_at=coalesce(occurred_at,?) WHERE id=?",
             (a["occurred_at"], old["event_id"]),
@@ -368,10 +456,11 @@ def ingest(conn, source, a, collected=None):
             f, channel, source["kind"], a["updated_at"] or a["published_at"], 1, 1, a["title"]
         )
         event_id = conn.exec_driver_sql(
-            """INSERT INTO events(title,summary,channel,region,topic,score,confidence,
+            """INSERT INTO events(id,title,summary,channel,region,topic,score,confidence,
           score_reasons,entities,features,created_at,updated_at,published_at,source_name,origin_url)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
+                news_edits.allocate(conn),
                 a["title"],
                 a["summary"],
                 channel,
@@ -525,6 +614,10 @@ def ingest(conn, source, a, collected=None):
     elif source["kind"] in ("community", "research", "aggregator"):
         conn.exec_driver_sql("UPDATE events SET independent_count=0 WHERE id=?", (event_id,))
     if a.get("occurred_at"):
+        conn.exec_driver_sql(
+            "UPDATE articles SET occurred_at=coalesce(occurred_at,?) WHERE id=?",
+            (a["occurred_at"], article_id),
+        )
         conn.exec_driver_sql(
             "UPDATE events SET occurred_at=coalesce(occurred_at,?) WHERE id=?", (a["occurred_at"], event_id)
         )

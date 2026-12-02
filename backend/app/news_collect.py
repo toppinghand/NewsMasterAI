@@ -13,6 +13,7 @@ from .news_net import download
 from .news_parse import parse, iso, plain
 from .news_press import xinhua_meta
 from .news_store import ingest
+from .news_quality import observe
 
 UTC = timezone.utc
 
@@ -64,7 +65,10 @@ def next_poll(conn, source, count_changed):
         age = (datetime.now(UTC) - datetime.fromisoformat(last_pub)).days
         if age >= 60:
             return _after(max(seconds, 21600))
-    return _after(seconds if count_changed else seconds * 2)
+    priority_feed = (
+        source["kind"] == "official" and source["channel"] == "AI人工智能" and source["interval_minutes"] <= 5
+    )
+    return _after(seconds if count_changed or priority_feed else seconds * 2)
 
 
 def _commit(source, records, reply, key):
@@ -82,6 +86,7 @@ def _commit(source, records, reply, key):
                 stats[action] += 1
                 touched.add(eid)
         stats["event_ids"] = sorted(touched)
+        observe(conn, source["id"], True, items=len(records), added=stats["added"], updated=stats["updated"])
         source["interval_minutes"] = current["interval_minutes"]
         # Quiet feeds back off moderately while the user-configured interval remains visible.
         next_check = next_poll(conn, source, stats["added"] or stats["updated"])
@@ -163,11 +168,13 @@ async def collect(source_id: int, force=False):
             raise ValueError("首次请求返回 304，未取得可验证的新闻内容")
         if reply.status == 304:
             with db.write() as conn:
-                conn.exec_driver_sql(
+                changed = conn.exec_driver_sql(
                     """UPDATE sources SET last_success=?,last_error='',failures=0,next_fetch=?,
                     lease_until=NULL,lease_key=NULL WHERE id=? AND lease_key=?""",
                     (db.now(), next_poll(conn, source, False), source_id, key),
-                )
+                ).rowcount
+                if changed:
+                    observe(conn, source_id, True, True)
             return {**stats, "status": "unchanged"}
         if reply.status != 200:
             retry = _retry_after(reply.headers.get("retry-after"))
@@ -195,13 +202,17 @@ async def collect(source_id: int, force=False):
         delay = max(
             min(21600, max(60, source["interval_minutes"] * 30) * 2 ** min(failures, 8)), min(retry, 2592000)
         )
+        if reason in ("HTTP 404", "HTTP 410") and failures >= 2:
+            delay = max(delay, 86400)
         retry_at = _after(delay)
         with db.write() as conn:
-            conn.exec_driver_sql(
+            changed = conn.exec_driver_sql(
                 """UPDATE sources SET failures=?,last_error=?,next_fetch=?,lease_until=NULL,lease_key=NULL
               WHERE id=? AND lease_key=?""",
                 (failures, reason, retry_at, source_id, key),
-            )
+            ).rowcount
+            if changed:
+                observe(conn, source_id)
             conn.exec_driver_sql(
                 """UPDATE sources SET next_fetch=min(next_fetch,?) WHERE name=? AND enabled=1
               AND failures=0 AND (last_success IS NULL OR julianday(last_success)<julianday('now')-interval_minutes/1440.0)""",

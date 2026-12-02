@@ -1,0 +1,108 @@
+{
+  "captured_utc": "2026-12-02T03:19:06.762002+00:00",
+  "pre_upgrade_snapshot": "newsmaster-20261202-104437-fb4b9cb3.sqlite3",
+  "operational": {
+    "assets": [
+      "/assets/index-Cb_ymwWE.js",
+      "/assets/index-iioFR0wV.css"
+    ],
+    "windows_owner_session": "verified",
+    "sensitive_write_without_token": "denied",
+    "connections": {
+      "openai": "unconfigured",
+      "bark": "unconfigured"
+    },
+    "verified_models": 0,
+    "automatic_analysis": false,
+    "automatic_notifications": false,
+    "budget": {
+      "spent_usd": 0.0,
+      "held_usd": 0.0,
+      "available_usd": 0.0,
+      "account_status": "unconfirmed"
+    },
+    "observation": [
+      {
+        "hours": 24,
+        "sample_count": 4,
+        "status": "collecting",
+        "coverage_pct": 0.7,
+        "observed_hours": 0.169
+      },
+      {
+        "hours": 72,
+        "sample_count": 4,
+        "status": "collecting",
+        "coverage_pct": 0.23,
+        "observed_hours": 0.169
+      },
+      {
+        "hours": 168,
+        "sample_count": 4,
+        "status": "collecting",
+        "coverage_pct": 0.1,
+        "observed_hours": 0.169
+      }
+    ],
+    "last_runtime_sample": {
+      "rss_mib": 105.44,
+      "queue_pending": 2,
+      "cpu_pct": null,
+      "db_bytes": 19164224
+    }
+  },
+  "production_database": {
+    "sources": {
+      "before": 47,
+      "current": 52
+    },
+    "articles": {
+      "before": 1324,
+      "current": 1467
+    },
+    "events": {
+      "before": 1303,
+      "current": 1426
+    },
+    "digests": {
+      "before": 3,
+      "current": 3
+    },
+    "tracking_rules": {
+      "before": 0,
+      "current": 0
+    },
+    "tracking_matches": {
+      "before": 0,
+      "current": 0
+    },
+    "api_usage": {
+      "before": 0,
+      "current": 0
+    },
+    "ai_analyses": {
+      "before": 0,
+      "current": 0
+    },
+    "notifications": {
+      "before": 0,
+      "current": 0
+    }
+  },
+  "source_coverage": {
+    "configured": 52,
+    "has_success": 46,
+    "with_recent_publication": 38,
+    "recent_source_attempts": 31
+  },
+  "migration_differences": {
+    "missing_article_url_id": 0,
+    "missing_event_or_alias": 0,
+    "changed_reader_marks": 0,
+    "changed_old_digest": 0,
+    "changed_old_preferences": 0,
+    "missing_tracking_rule": 0
+  },
+  "quick_check": "ok",
+  "foreign_key_violations": 0
+}

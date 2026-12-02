@@ -17,7 +17,7 @@ def main():
                           NEWSMASTER_NO_SCHEDULER="1", NEWSMASTER_INSTANCE="playwright-isolated-fixture")
         for key in ("OPENAI_API_KEY", "BARK_DEVICE_KEY"):
             os.environ.pop(key, None)
-        from backend.app import db, news_store
+        from backend.app import db, news_store, windows_vault
         from backend.app.main import app, initialize
         initialize()
         with db.write() as conn:
@@ -26,7 +26,13 @@ def main():
                       "content": "这段采集正文仅用于本地界面测试。", "url": "https://example.org/news/ui-fixture",
                       "author": "", "published_at": db.now(), "updated_at": db.now()}
             news_store.ingest(conn, source, sample)
-        uvicorn.run(app, host="127.0.0.1", port=18765, access_log=False)
+        if os.getenv("NEWSMASTER_TEST_STATIC_ROOT"):
+            db.ROOT = Path(os.environ["NEWSMASTER_TEST_STATIC_ROOT"]).resolve()
+        try:
+            uvicorn.run(app, host="127.0.0.1", port=18765, access_log=False)
+        finally:
+            for service in ("openai", "bark"):
+                windows_vault.remove(service)
 
 
 if __name__ == "__main__":

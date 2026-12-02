@@ -6,4 +6,5 @@ httpx>=0.28,<0.29
 feedparser>=6.0.11,<7
 tzdata>=2025.1
 python-dotenv>=1.0,<2
+psutil>=7.2,<8
 

@@ -1,0 +1,32 @@
+{
+  "captured_utc": "2026-12-02T03:19:05.529788+00:00",
+  "backend": {
+    "tests": 201,
+    "errors": 0,
+    "failures": 0,
+    "skipped": 0,
+    "seconds": 22.914,
+    "passed": 201,
+    "warnings": [
+      "FastAPI/Starlette 测试客户端提示 httpx 集成正在弃用"
+    ]
+  },
+  "browser": {
+    "startTime": "2026-12-02T03:09:56.231Z",
+    "duration": 42037.697,
+    "expected": 22,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "commands": [
+    ".venv/Scripts/python.exe -m pytest -q -p no:cacheprovider backend/tests",
+    "npm run test:e2e",
+    "scripts/lifecycle_qa.py --output docs/production-evidence/windows-lifecycle.json"
+  ],
+  "baseline": {
+    "backend": 160,
+    "browser": 15
+  },
+  "isolation": "自动化业务写入、凭据和模型/Bark 适配器使用隔离数据；正式实例另做只读检验。"
+}

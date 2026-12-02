@@ -1,0 +1,938 @@
+{
+  "development": {
+    "before": {
+      "tp": 4,
+      "fp": 1,
+      "tn": 9,
+      "fn": 6,
+      "precision": 0.8,
+      "recall": 0.4,
+      "f1": 0.5333333333333333,
+      "decisions": [
+        {
+          "first": 32,
+          "second": 1104,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 43,
+          "second": 50,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 213,
+          "second": 225,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 488,
+          "second": 554,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 2,
+          "second": 1085,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 3,
+          "second": 1086,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 4,
+          "second": 1091,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 7,
+          "second": 1088,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 9,
+          "second": 800,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 36,
+          "second": 848,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1297,
+          "second": 1298,
+          "predicted": true,
+          "outcome": "fp"
+        },
+        {
+          "first": 1296,
+          "second": 1297,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 445,
+          "second": 447,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 213,
+          "second": 212,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 2,
+          "second": 3,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 3,
+          "second": 4,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 36,
+          "second": 35,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 7,
+          "second": 9,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 480,
+          "second": 482,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 886,
+          "second": 32,
+          "predicted": false,
+          "outcome": "tn"
+        }
+      ]
+    },
+    "after": {
+      "tp": 9,
+      "fp": 0,
+      "tn": 10,
+      "fn": 1,
+      "precision": 1.0,
+      "recall": 0.9,
+      "f1": 0.9473684210526315,
+      "decisions": [
+        {
+          "first": 32,
+          "second": 1104,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 43,
+          "second": 50,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 213,
+          "second": 225,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 488,
+          "second": 554,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 2,
+          "second": 1085,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 3,
+          "second": 1086,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 4,
+          "second": 1091,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 7,
+          "second": 1088,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 9,
+          "second": 800,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 36,
+          "second": 848,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1297,
+          "second": 1298,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1296,
+          "second": 1297,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 445,
+          "second": 447,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 213,
+          "second": 212,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 2,
+          "second": 3,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 3,
+          "second": 4,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 36,
+          "second": 35,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 7,
+          "second": 9,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 480,
+          "second": 482,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 886,
+          "second": 32,
+          "predicted": false,
+          "outcome": "tn"
+        }
+      ]
+    }
+  },
+  "validation": {
+    "before": {
+      "tp": 1,
+      "fp": 0,
+      "tn": 12,
+      "fn": 11,
+      "precision": 1.0,
+      "recall": 0.08333333333333333,
+      "f1": 0.15384615384615385,
+      "decisions": [
+        {
+          "first": 31,
+          "second": 99,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 99,
+          "second": 277,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 34,
+          "second": 274,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1095,
+          "second": 1137,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 33,
+          "second": 106,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 100,
+          "second": 831,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1158,
+          "second": 1160,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 1152,
+          "second": 1304,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1163,
+          "second": 1173,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1176,
+          "second": 1227,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1214,
+          "second": 1235,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1136,
+          "second": 1328,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1197,
+          "second": 1202,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1202,
+          "second": 1205,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1214,
+          "second": 1246,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1093,
+          "second": 1094,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1135,
+          "second": 1136,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 97,
+          "second": 120,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 100,
+          "second": 107,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1126,
+          "second": 1142,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1163,
+          "second": 1197,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1128,
+          "second": 1135,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 33,
+          "second": 1147,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1158,
+          "second": 1153,
+          "predicted": false,
+          "outcome": "tn"
+        }
+      ]
+    },
+    "after": {
+      "tp": 4,
+      "fp": 1,
+      "tn": 11,
+      "fn": 8,
+      "precision": 0.8,
+      "recall": 0.3333333333333333,
+      "f1": 0.47058823529411764,
+      "decisions": [
+        {
+          "first": 31,
+          "second": 99,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 99,
+          "second": 277,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 34,
+          "second": 274,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 1095,
+          "second": 1137,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 33,
+          "second": 106,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 100,
+          "second": 831,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1158,
+          "second": 1160,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 1152,
+          "second": 1304,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 1163,
+          "second": 1173,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1176,
+          "second": 1227,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1214,
+          "second": 1235,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1136,
+          "second": 1328,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 1197,
+          "second": 1202,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1202,
+          "second": 1205,
+          "predicted": true,
+          "outcome": "fp"
+        },
+        {
+          "first": 1214,
+          "second": 1246,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1093,
+          "second": 1094,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1135,
+          "second": 1136,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 97,
+          "second": 120,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 100,
+          "second": 107,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1126,
+          "second": 1142,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1163,
+          "second": 1197,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1128,
+          "second": 1135,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 33,
+          "second": 1147,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 1158,
+          "second": 1153,
+          "predicted": false,
+          "outcome": "tn"
+        }
+      ]
+    }
+  },
+  "external": {
+    "before": {
+      "tp": 0,
+      "fp": 0,
+      "tn": 14,
+      "fn": 14,
+      "precision": null,
+      "recall": 0.0,
+      "f1": 0.0,
+      "decisions": [
+        {
+          "first": 3,
+          "second": 9,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 4,
+          "second": 11,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 15,
+          "second": 21,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 17,
+          "second": 22,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 16,
+          "second": 23,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 18,
+          "second": 24,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 33,
+          "second": 35,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 38,
+          "second": 45,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 39,
+          "second": 46,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 40,
+          "second": 44,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 41,
+          "second": 47,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 55,
+          "second": 57,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 52,
+          "second": 59,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 54,
+          "second": 58,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 3,
+          "second": 12,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 4,
+          "second": 7,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 16,
+          "second": 8,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 17,
+          "second": 40,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 18,
+          "second": 45,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 38,
+          "second": 40,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 39,
+          "second": 60,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 41,
+          "second": 58,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 51,
+          "second": 53,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 55,
+          "second": 61,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 52,
+          "second": 48,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 27,
+          "second": 28,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 49,
+          "second": 50,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 13,
+          "second": 62,
+          "predicted": false,
+          "outcome": "tn"
+        }
+      ]
+    },
+    "after": {
+      "tp": 3,
+      "fp": 1,
+      "tn": 13,
+      "fn": 11,
+      "precision": 0.75,
+      "recall": 0.21428571428571427,
+      "f1": 0.3333333333333333,
+      "decisions": [
+        {
+          "first": 3,
+          "second": 9,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 4,
+          "second": 11,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 15,
+          "second": 21,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 17,
+          "second": 22,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 16,
+          "second": 23,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 18,
+          "second": 24,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 33,
+          "second": 35,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 38,
+          "second": 45,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 39,
+          "second": 46,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 40,
+          "second": 44,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 41,
+          "second": 47,
+          "predicted": true,
+          "outcome": "tp"
+        },
+        {
+          "first": 55,
+          "second": 57,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 52,
+          "second": 59,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 54,
+          "second": 58,
+          "predicted": false,
+          "outcome": "fn"
+        },
+        {
+          "first": 3,
+          "second": 12,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 4,
+          "second": 7,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 16,
+          "second": 8,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 17,
+          "second": 40,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 18,
+          "second": 45,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 38,
+          "second": 40,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 39,
+          "second": 60,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 41,
+          "second": 58,
+          "predicted": true,
+          "outcome": "fp"
+        },
+        {
+          "first": 51,
+          "second": 53,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 55,
+          "second": 61,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 52,
+          "second": 48,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 27,
+          "second": 28,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 49,
+          "second": 50,
+          "predicted": false,
+          "outcome": "tn"
+        },
+        {
+          "first": 13,
+          "second": 62,
+          "predicted": false,
+          "outcome": "tn"
+        }
+      ]
+    }
+  }
+}

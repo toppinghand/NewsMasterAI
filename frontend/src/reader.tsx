@@ -1,4 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { HistoryPanel } from "./modelProgram";
+import { EditorialTools } from "./editorial";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -48,7 +50,7 @@ interface Overview {
   last_collect?: string;
   now: string;
 }
-export function Home() {
+export function Home({ setup }: { setup?: ReactNode }) {
   const [version, setVersion] = useState(0);
   useEffect(() => {
     const interval = 300_000;
@@ -107,6 +109,7 @@ export function Home() {
           阅读简报
         </a>
       </Heading>
+      {setup}
       <div className="front-grid">
         <div className="front-main">
           <div className="section-heading">
@@ -285,7 +288,14 @@ export function Listing({
       page,
       limit: 15,
       sort,
-      scope: view === "ai" ? "ai" : tab === "history" ? "history" : "all",
+      scope:
+        view === "ai"
+          ? "ai"
+          : tab === "history"
+            ? "history"
+            : view === "library"
+              ? "archive"
+              : "all",
       saved: tab === "saved" ? "true" : null,
       topic,
       kind,
@@ -331,6 +341,37 @@ export function Listing({
             history: "阅读历史",
           })}
         />
+      )}
+      {view === "ai" && (
+        <div className="company-line" aria-label="公司筛选">
+          <span>公司追踪</span>
+          {[
+            "OpenAI",
+            "Anthropic",
+            "Google DeepMind",
+            "DeepSeek",
+            "xAI",
+            "Meta AI",
+            "通义千问",
+            "Kimi",
+            "智谱",
+          ].map((name) => (
+            <a
+              key={name}
+              href={
+                "#" +
+                address("/ai", {
+                  ...Object.fromEntries(params),
+                  q: name,
+                  page: 1,
+                })
+              }
+              aria-current={name === q ? "true" : undefined}
+            >
+              {name}
+            </a>
+          ))}
+        </div>
       )}
       <form
         className="filters"
@@ -515,6 +556,7 @@ interface Analysis {
   tier: number;
   revision: number;
   model: string;
+  provenance?: string;
   created_at: string;
   result: {
     title_zh?: string;
@@ -537,7 +579,17 @@ function AnalysisEntries({ items }: { items: Analysis[] }) {
       {items.map((entry, i) => (
         <div className="analysis" key={i}>
           <div className="meta">
-            版本 {entry.revision} · 第 {entry.tier} 级 · {entry.model} ·{" "}
+            <strong>
+              {(
+                {
+                  openai: "OpenAI 实际生成",
+                  compatible: "兼容模型生成",
+                  adapter: "测试适配器",
+                  legacy: "历史记录 · 来源待核",
+                } as Record<string, string>
+              )[entry.provenance || "legacy"] || "历史记录 · 来源待核"}
+            </strong>{" "}
+            · 版本 {entry.revision} · 第 {entry.tier} 级 · {entry.model} ·{" "}
             {stamp(entry.created_at)}
           </div>
           {entry.result.claims?.map((c, j) => (
@@ -564,10 +616,37 @@ function AnalysisEntries({ items }: { items: Analysis[] }) {
     </>
   );
 }
+export function DigestEvent({
+  articleId,
+  tab,
+}: {
+  articleId: number;
+  tab: string;
+}) {
+  const result = useData<{ event_id: number }>(
+    "/articles/" + articleId + "/event",
+  );
+  return result.data ? (
+    <Detail id={result.data.event_id} tab={tab} />
+  ) : (
+    <State
+      error={result.error}
+      loading={!result.error}
+      retry={result.refresh}
+    />
+  );
+}
 export function Detail({ id, tab }: { id: number; tab: string }) {
   const item = useData<
       EventRow & {
         articles: Article[];
+        editorial_history?: {
+          id: number;
+          action: string;
+          reason: string;
+          created_at: string;
+          undone_at?: string;
+        }[];
         related?: {
           id: number;
           title: string;
@@ -584,6 +663,9 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
       }
     >("/events/" + id),
     analysis = useData<Items<Analysis>>("/events/" + id + "/analysis"),
+    status = useData<{ state: string; label: string; detail: string }>(
+      "/analysis-status/" + id,
+    ),
     cmd = useCommand(),
     e = item.data;
   const [tagText, setTags] = useState(""),
@@ -633,6 +715,14 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
         )}
       <div className="detail-meta">
         <span>{e.confidence}</span>
+        {e.evidence_type && (
+          <span title={e.evidence_basis}>{e.evidence_type}</span>
+        )}
+        {status.data && (
+          <span className="analysis-status" title={status.data.detail}>
+            {status.data.label}
+          </span>
+        )}
         <span>重要性 {Math.round(e.score)}</span>
         <span>{e.independent_count ?? "—"} 个独立来源</span>
       </div>
@@ -762,6 +852,7 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
               </Section>
             )}
             <Section title="分析与核实">
+              {status.data && <p className="hint">{status.data.detail}</p>}
               {analysis.error ? (
                 <State error={analysis.error} retry={analysis.refresh} />
               ) : !analysis.data ? (
@@ -782,6 +873,7 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
                 </details>
               )}
             </Section>
+            <HistoryPanel key={id} eventId={id} />
           </div>
           <aside>
             <Section title="事件资料">
@@ -852,6 +944,11 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
                 {a.agency ? " · " + a.agency : ""}
               </div>
               <h3>{a.title}</h3>
+              {a.evidence_type && (
+                <p className="hint">
+                  {a.evidence_type} · {a.evidence_basis}
+                </p>
+              )}
               <p>{a.summary}</p>
               {a.observed_via && a.observed_via.length > 1 && (
                 <p className="hint">
@@ -873,6 +970,15 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
                   {publication(a.published_at, a.published_precision, true)}
                 </span>
                 <span>采集 {stamp(a.collected_at, "full")}</span>
+                {a.announced_at && (
+                  <span>
+                    公布{" "}
+                    {publication(a.announced_at, a.announced_precision, true)}
+                  </span>
+                )}
+                {a.occurred_at && (
+                  <span>事件发生 {stamp(a.occurred_at, "full")}</span>
+                )}
                 {a.updated_at && (
                   <span>
                     更新{" "}
@@ -945,6 +1051,12 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
           )}
         </Section>
       )}
+      <EditorialTools
+        eventId={id}
+        articles={e.articles}
+        history={e.editorial_history || []}
+        refresh={item.refresh}
+      />
     </article>
   );
 }
@@ -1125,7 +1237,12 @@ export function Digests({ selected }: { selected: number }) {
                           <li key={item.id}>
                             <a
                               className="digest-headline"
-                              href={"#/event/" + item.id}
+                              href={
+                                "#" +
+                                address("/event/" + item.id, {
+                                  article: item.article_id,
+                                })
+                              }
                             >
                               {item.title}
                             </a>

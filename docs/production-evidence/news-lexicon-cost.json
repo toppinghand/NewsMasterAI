@@ -1,0 +1,12 @@
+{
+  "entries": 140207,
+  "asset_bytes": 1443787,
+  "rss_before_bytes": 24465408,
+  "rss_after_bytes": 47702016,
+  "cold_load_ms": 185.96,
+  "articles": 1329,
+  "median_ms_per_article": 0.039,
+  "p95_ms_per_article": 0.587,
+  "cpu_seconds": 0.188,
+  "scope": "同机独立进程、离线批量生成中英标题与导语词项；不含SQLite或其它业务。"
+}

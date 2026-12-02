@@ -1,0 +1,326 @@
+{
+  "utc": "2026-12-02T03:09:29.616834+00:00",
+  "articles": 1462,
+  "events": 1422,
+  "compression": 0.02735978112175108,
+  "one_article_events": 1395,
+  "window": {
+    "oldest": "2024-12-25T16:00:00+00:00",
+    "newest": "2026-12-02T03:01:36+00:00"
+  },
+  "by_source": [
+    {
+      "name": "IT之家",
+      "kind": "media",
+      "articles": 133,
+      "events": 133
+    },
+    {
+      "name": "Hacker News · Algolia",
+      "kind": "community",
+      "articles": 66,
+      "events": 66
+    },
+    {
+      "name": "Google DeepMind",
+      "kind": "official",
+      "articles": 62,
+      "events": 62
+    },
+    {
+      "name": "Hugging Face",
+      "kind": "official",
+      "articles": 62,
+      "events": 62
+    },
+    {
+      "name": "Eurogamer",
+      "kind": "media",
+      "articles": 62,
+      "events": 62
+    },
+    {
+      "name": "OpenAI News",
+      "kind": "official",
+      "articles": 61,
+      "events": 61
+    },
+    {
+      "name": "人民网 · 国际",
+      "kind": "media",
+      "articles": 60,
+      "events": 59
+    },
+    {
+      "name": "中新网 · 国内",
+      "kind": "wire",
+      "articles": 60,
+      "events": 55
+    },
+    {
+      "name": "人民网 · 时政",
+      "kind": "media",
+      "articles": 60,
+      "events": 55
+    },
+    {
+      "name": "arXiv · 人工智能",
+      "kind": "research",
+      "articles": 60,
+      "events": 60
+    },
+    {
+      "name": "韩联社 · 韩国",
+      "kind": "wire",
+      "articles": 60,
+      "events": 45
+    },
+    {
+      "name": "Africanews",
+      "kind": "media",
+      "articles": 56,
+      "events": 55
+    },
+    {
+      "name": "中新网 · 国际",
+      "kind": "wire",
+      "articles": 54,
+      "events": 53
+    },
+    {
+      "name": "CNBC · 国际",
+      "kind": "media",
+      "articles": 51,
+      "events": 51
+    },
+    {
+      "name": "中新网 · 社会",
+      "kind": "wire",
+      "articles": 47,
+      "events": 47
+    },
+    {
+      "name": "Anthropic · 新闻",
+      "kind": "official",
+      "articles": 40,
+      "events": 40
+    },
+    {
+      "name": "联合国新闻 · 中文",
+      "kind": "official",
+      "articles": 40,
+      "events": 40
+    },
+    {
+      "name": "Cointelegraph",
+      "kind": "media",
+      "articles": 38,
+      "events": 38
+    },
+    {
+      "name": "联合国新闻 · 全球",
+      "kind": "official",
+      "articles": 34,
+      "events": 34
+    },
+    {
+      "name": "BBC World",
+      "kind": "media",
+      "articles": 34,
+      "events": 34
+    },
+    {
+      "name": "Agência Brasil",
+      "kind": "wire",
+      "articles": 34,
+      "events": 34
+    },
+    {
+      "name": "CNA · 亚洲",
+      "kind": "media",
+      "articles": 25,
+      "events": 25
+    },
+    {
+      "name": "美联储 · 新闻稿",
+      "kind": "official",
+      "articles": 21,
+      "events": 21
+    },
+    {
+      "name": "Google AI",
+      "kind": "official",
+      "articles": 20,
+      "events": 20
+    },
+    {
+      "name": "NDTV · 印度",
+      "kind": "media",
+      "articles": 20,
+      "events": 20
+    },
+    {
+      "name": "DeepSeek · API 更新日志",
+      "kind": "official",
+      "articles": 17,
+      "events": 17
+    },
+    {
+      "name": "CNA · 综合",
+      "kind": "media",
+      "articles": 17,
+      "events": 17
+    },
+    {
+      "name": "欧洲央行",
+      "kind": "official",
+      "articles": 15,
+      "events": 15
+    },
+    {
+      "name": "Times of Israel · 中东",
+      "kind": "media",
+      "articles": 15,
+      "events": 15
+    },
+    {
+      "name": "GitHub · Claude Code",
+      "kind": "official",
+      "articles": 13,
+      "events": 13
+    },
+    {
+      "name": "NASA · 新闻稿",
+      "kind": "official",
+      "articles": 13,
+      "events": 13
+    },
+    {
+      "name": "少数派",
+      "kind": "media",
+      "articles": 12,
+      "events": 12
+    },
+    {
+      "name": "GitHub · DeepSeek",
+      "kind": "official",
+      "articles": 12,
+      "events": 12
+    },
+    {
+      "name": "GitHub · 通义千问",
+      "kind": "official",
+      "articles": 12,
+      "events": 12
+    },
+    {
+      "name": "NPR · 世界",
+      "kind": "media",
+      "articles": 11,
+      "events": 11
+    },
+    {
+      "name": "Meta · 技术新闻",
+      "kind": "official",
+      "articles": 10,
+      "events": 10
+    },
+    {
+      "name": "新华网 · 国际",
+      "kind": "wire",
+      "articles": 9,
+      "events": 9
+    },
+    {
+      "name": "Sky News · 世界",
+      "kind": "media",
+      "articles": 8,
+      "events": 7
+    },
+    {
+      "name": "GitHub · PyTorch",
+      "kind": "official",
+      "articles": 8,
+      "events": 8
+    },
+    {
+      "name": "GitHub · Kimi",
+      "kind": "official",
+      "articles": 8,
+      "events": 8
+    },
+    {
+      "name": "GitHub · 智谱",
+      "kind": "official",
+      "articles": 8,
+      "events": 8
+    },
+    {
+      "name": "GitHub · Qwen Code",
+      "kind": "official",
+      "articles": 5,
+      "events": 4
+    },
+    {
+      "name": "GitHub · 智谱 ZCode",
+      "kind": "official",
+      "articles": 5,
+      "events": 5
+    },
+    {
+      "name": "GitHub · Codex",
+      "kind": "official",
+      "articles": 2,
+      "events": 2
+    },
+    {
+      "name": "GitHub · xAI SDK",
+      "kind": "official",
+      "articles": 1,
+      "events": 1
+    },
+    {
+      "name": "GitHub · Kimi Code",
+      "kind": "official",
+      "articles": 1,
+      "events": 1
+    },
+    {
+      "name": "Hacker News",
+      "kind": "community",
+      "articles": 0,
+      "events": 0
+    },
+    {
+      "name": "Reddit · 本地大模型",
+      "kind": "community",
+      "articles": 0,
+      "events": 0
+    },
+    {
+      "name": "CoinDesk",
+      "kind": "media",
+      "articles": 0,
+      "events": 0
+    },
+    {
+      "name": "GDELT · 全球治理",
+      "kind": "aggregator",
+      "articles": 0,
+      "events": 0
+    },
+    {
+      "name": "Al Jazeera · 全球",
+      "kind": "media",
+      "articles": 0,
+      "events": 0
+    },
+    {
+      "name": "每日新闻 · 日本",
+      "kind": "media",
+      "articles": 0,
+      "events": 0
+    }
+  ],
+  "same_canonical_multiple_feeds": 3
+}

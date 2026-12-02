@@ -9,13 +9,15 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
-from . import db, news_related
+from . import db, news_related, news_quality, news_edits
+from .workspace import DEFAULTS
 from .news_catalog import CHANNELS
 from .news_collect import collect, due_sources as due_sources, sources
 from .news_net import public_target
 from .news_store import dump, init as init
 
 router = APIRouter()
+router.include_router(news_edits.router)
 
 
 def table(conn, name):
@@ -30,6 +32,9 @@ def serialize(row):
         row[k] = json.loads(row[k]) if row.get(k) else default
     row.pop("features", None)
     row["saved"] = bool(row["saved"])
+    row["evidence_type"], row["evidence_basis"] = news_quality.evidence(
+        row.pop("primary_kind", "media"), row["title"], row["summary"]
+    )
     if "rank_score" in row:
         adjustment = row.pop("ai_delta", 0)
         if adjustment:
@@ -40,10 +45,13 @@ def serialize(row):
         row.pop("preference_delta")
         row["score"] = row.pop("rank_score")
     analysis = row.pop("ai_result", None)
+    row["ai_evidence_types"] = []
     if analysis:
         data = json.loads(analysis)
         row["title_zh"] = data.get("title_zh") or ""
         row["summary_zh"] = data.get("summary_zh") or ""
+        if any(c.get("kind") == "inference" for c in data.get("claims", []) if isinstance(c, dict)):
+            row["ai_evidence_types"] = ["AI推测"]
     return row
 
 
@@ -61,13 +69,17 @@ def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, 
                 "SELECT key,value FROM app_settings WHERE key IN ('blocked_topics','channel_weights')"
             )
         }
-    weights = preferences.get("channel_weights", {})
+    weights = preferences.get("channel_weights", DEFAULTS["channel_weights"])
     if days is not None:
         if days not in (1, 7, 30):
             raise HTTPException(422, "时间范围支持最近 1、7 或 30 天")
         cutoff = datetime.fromisoformat(db.now()) - timedelta(days=days)
         where.append("e.updated_at>=?")
         args.append(cutoff.isoformat(timespec="seconds"))
+    if event_id is None and scope == "all" and not any((q, channel, saved, tag, topic, kind)) and weights:
+        where.append("""(coalesce(json_extract(?, '$.' || e.channel),1)>0
+                       OR json_extract(e.score_reasons,'$.影响范围')>=18 OR json_extract(e.score_reasons,'$.重大官方消息')>0)""")
+        args.append(dump(weights))
     if event_id is not None:
         where.append("e.id=?")
         args.append(event_id)
@@ -142,7 +154,8 @@ def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, 
         f"""WITH engaged AS MATERIALIZED (
         SELECT channel,count(*) AS n FROM events INDEXED BY event_engaged WHERE saved OR feedback='like' GROUP BY channel
       ), filtered AS (
-        SELECT e.*,{ai} AS ai_result,{freshness} AS freshness,{ranked} AS preference_delta
+        SELECT e.*,(SELECT s.kind FROM articles a JOIN sources s ON s.id=a.source_id WHERE a.url=e.origin_url) AS primary_kind,
+          {ai} AS ai_result,{freshness} AS freshness,{ranked} AS preference_delta
         FROM events e {ai_join} LEFT JOIN engaged eng ON eng.channel=e.channel{predicate}
       ), adjusted AS (
         SELECT *, CASE WHEN json_type(ai_result,'$.importance')='integer' AND json_array_length(ai_result,'$.claims')>0
@@ -207,7 +220,7 @@ def detail(event_id: int):
         item["articles"] = db.rows(
             conn,
             """SELECT a.id,a.source_id,a.title,a.url,a.summary,a.content,a.agency,a.author,
-           a.published_at,a.published_precision,a.updated_at,a.collected_at,s.name AS source_name,s.kind FROM articles a
+           a.published_at,a.published_precision,a.occurred_at,a.updated_at,a.collected_at,s.name AS source_name,s.kind,s.adapter FROM articles a
            JOIN sources s ON s.id=a.source_id WHERE a.event_id=? ORDER BY coalesce(a.updated_at,a.published_at,a.collected_at) DESC""",
             (event_id,),
         )
@@ -223,6 +236,13 @@ def detail(event_id: int):
             seen.setdefault(feed["article_id"], []).append(feed["name"])
         for article in item["articles"]:
             article["observed_via"] = seen.get(article["id"], [article["source_name"]])
+            article["evidence_type"], article["evidence_basis"] = news_quality.evidence(
+                article["kind"], article["title"], article["summary"]
+            )
+            article["announced_at"] = news_quality.announced(article, article.pop("adapter"), article["kind"])
+            article["announced_precision"] = (
+                article["published_precision"] if article["announced_at"] else None
+            )
         item["timeline"] = db.rows(
             conn,
             """SELECT article_id,revision,at,title,summary FROM event_timeline
@@ -230,6 +250,12 @@ def detail(event_id: int):
             (event_id,),
         )
         item["related"] = news_related.related_index.related(conn, event_id, 5)
+        item["editorial_history"] = db.rows(
+            conn,
+            """SELECT id,action,target_id,other_id,reason,created_at,undone_at,undo_reason
+                              FROM news_event_edits WHERE target_id=? OR other_id=? ORDER BY id DESC""",
+            (event_id, event_id),
+        )
         return item
 
 
@@ -270,6 +296,11 @@ def channels():
 @router.get("/sources")
 def get_sources():
     return {"items": sources()}
+
+
+@router.get("/sources/quality")
+def source_quality(days: int = Query(30, ge=1, le=365)):
+    return news_quality.report(days)
 
 
 Kinds = Literal["official", "media", "wire", "community", "research", "aggregator"]

@@ -1,12 +1,11 @@
 """持久化 Bark 发件箱。在本机实施静默时段、每日上限、进展幂等与有限重试。"""
 
 from datetime import datetime, time, timedelta, timezone
-import os
 from typing import Protocol
 
 import httpx
 
-from . import db
+from . import db, credentials, metrics
 from . import intelligence_store as ledger
 from . import intelligence_transport as transport
 from .news_net import public_target, valid_url
@@ -23,9 +22,7 @@ def quiet_until(cfg, priority, moment):
     if not asleep:
         return None
     day = now.date() + timedelta(days=int(start > end and clock >= start))
-    return (
-        datetime.combine(day, end, ledger.SHANGHAI).astimezone(timezone.utc).isoformat(timespec="seconds")
-    )
+    return datetime.combine(day, end, ledger.SHANGHAI).astimezone(timezone.utc).isoformat(timespec="seconds")
 
 
 def enqueue(key, title, body, priority, url=None, *, update_translation=False):
@@ -33,22 +30,52 @@ def enqueue(key, title, body, priority, url=None, *, update_translation=False):
         return "invalid_url"
     with db.write() as conn:
         cfg = ledger.settings(conn, "notifications")
-        if not cfg["enabled"] or not os.getenv("BARK_DEVICE_KEY"):
+        fingerprint = credentials.identity("bark")
+        testing = key.startswith("test:")
+        if not fingerprint or (
+            not testing and (not cfg["enabled"] or cfg["enabled_identity"] != fingerprint)
+        ):
             return "disabled"
         now = db.now()
+        batch = cfg["a_mode"] == "digest" and priority == "A" and key.startswith("event:")
+        if batch:
+            current = datetime.fromisoformat(now).astimezone(ledger.SHANGHAI)
+            slots = [
+                datetime.combine(current.date() + timedelta(days=d), at, ledger.SHANGHAI)
+                for d in (0, 1)
+                for at in (time(8, 0), time(19, 30))
+            ]
+            due = (
+                next(slot for slot in slots if slot > current)
+                .astimezone(timezone.utc)
+                .isoformat(timespec="seconds")
+            )
+        else:
+            due = now
         record = conn.exec_driver_sql(
             """INSERT INTO notifications(notification_key,title,body,priority,url,status,
-            created_at,next_at) VALUES(?,?,?,?,?,'queued',?,?) ON CONFLICT(notification_key) DO NOTHING""",
-            (key[:250], title[:220], body[:1400], priority, url, now, now),
+            created_at,next_at,dispatch_identity) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(notification_key) DO NOTHING""",
+            (
+                key[:250],
+                title[:220],
+                body[:1400],
+                priority,
+                url,
+                "batch_wait" if batch else "queued",
+                now,
+                due,
+                fingerprint,
+            ),
         )
         if record.rowcount:
             return "queued"
+        metrics.count("duplicate_notifications")
         if priority != "S" and not update_translation:
             return "duplicate"
         pending = db.one(
             conn,
             """SELECT id,priority,status,next_at FROM notifications
-               WHERE notification_key=? AND status IN ('queued','retry')""",
+               WHERE notification_key=? AND status IN ('queued','retry','batch_wait')""",
             (key[:250],),
         )
         if not pending:
@@ -58,10 +85,11 @@ def enqueue(key, title, body, priority, url=None, *, update_translation=False):
             final_priority = "S" if promote else pending["priority"]
             if final_priority != priority and title.startswith(f"[{priority}] "):
                 title = f"[{final_priority}] " + title.removeprefix(f"[{priority}] ")
-            due = now if promote and pending["status"] == "queued" else pending["next_at"]
+            due = now if promote and pending["status"] in ("queued", "batch_wait") else pending["next_at"]
+            state = "queued" if promote and pending["status"] == "batch_wait" else pending["status"]
             conn.exec_driver_sql(
-                """UPDATE notifications SET priority=?,title=?,body=?,url=?,next_at=? WHERE id=?""",
-                (final_priority, title[:220], body[:1400], url, due, pending["id"]),
+                """UPDATE notifications SET priority=?,title=?,body=?,url=?,next_at=?,status=? WHERE id=?""",
+                (final_priority, title[:220], body[:1400], url, due, state, pending["id"]),
             )
         return "duplicate"
 
@@ -104,6 +132,11 @@ def send_event(event, articles, result=None, immediate=False):
     priority = "S" if score >= cfg["s_score"] else "A" if score >= cfg["a_score"] else "B"
     if priority == "B" or (immediate and not (priority == "S" and official)):
         return "digest"
+    if priority != "S":
+        from .workspace import settings
+
+        if settings().get("channel_weights", {}).get(event["channel"], 1) == 0:
+            return "muted"
     src = (official or fresh)[0]
     title = result["title_zh"] if result else event["title"]
     summary = result["summary_zh"] if result else event["summary"]
@@ -135,17 +168,23 @@ class BarkProvider:
             except OSError:
                 return "retry", "暂时无法解析原文地址，尚未发送", 0
         try:
-            url = (
-                transport.verified_base(os.getenv("BARK_BASE_URL", "https://api.day.app"), "bark") + "/push"
-            )
+            base, key, fingerprint = credentials.binding("bark")
+            if not key or item.get("dispatch_identity") != fingerprint:
+                return "cancelled", "设备连接已更换", 0
+            url = transport.verified_base(base, "bark") + "/push"
             payload = {
-                "device_key": os.environ["BARK_DEVICE_KEY"],
+                "device_key": key,
                 "title": item["title"],
                 "body": item["body"],
                 "group": "NewsMasterAI",
+                "level": "timeSensitive" if item["priority"] == "S" else "active",
             }
             if item.get("url"):
                 payload["url"] = item["url"]
+            with db.write() as conn:
+                conn.exec_driver_sql(
+                    "UPDATE notifications SET requested_at=? WHERE id=?", (db.now(), item["id"])
+                )
             res = await transport.send_http("POST", url, payload=payload)
             if res.status_code in (502, 504):
                 return "uncertain", f"Bark 网关未确认投递 HTTP {res.status_code}", 0
@@ -154,13 +193,15 @@ class BarkProvider:
                 return (
                     "retry",
                     f"Bark HTTP {res.status_code}",
-                    min(86400, int(seconds)) if seconds.isdigit() else 0,
+                    min(86400, int(seconds[:9])) if seconds.isdigit() else 0,
                 )
             if res.status_code // 100 != 2:
                 return "failed", f"Bark HTTP {res.status_code}", 0
             if res.json().get("code") != 200:
                 return "failed", "Bark 未接受推送", 0
             return "sent", "", 0
+        except transport.Unsent:
+            return "cancelled", "设备连接在排队时已变更", 0
         except (httpx.ConnectError, httpx.ConnectTimeout):
             return "retry", "无法连接 Bark 服务", 0
         except (httpx.HTTPError, OSError, ValueError, KeyError, AttributeError, TypeError):
@@ -170,10 +211,42 @@ class BarkProvider:
 def claim(only_id=None):
     with db.write() as conn:
         cfg = ledger.settings(conn, "notifications")
-        if not cfg["enabled"] or not os.getenv("BARK_DEVICE_KEY"):
+        fingerprint = credentials.identity("bark")
+        enabled = cfg["enabled"] and cfg["enabled_identity"] == fingerprint
+        if not fingerprint or (not enabled and not only_id):
             return None
         now = datetime.now(timezone.utc)
         stamp = now.isoformat(timespec="seconds")
+        if enabled:
+            conn.exec_driver_sql(
+                "UPDATE notifications SET status='expired' WHERE status='batch_wait' AND created_at<?",
+                ((now - timedelta(hours=24)).isoformat(timespec="seconds"),),
+            )
+            slots = db.rows(
+                conn,
+                """SELECT * FROM notifications WHERE status='batch_wait' AND next_at<=?
+                AND dispatch_identity=? ORDER BY id LIMIT 100""",
+                (stamp, fingerprint),
+            )
+            if slots:
+                titles = "\n".join(r["title"] for r in slots)
+                conn.exec_driver_sql(
+                    """INSERT INTO notifications(notification_key,priority,title,body,url,status,created_at,next_at,dispatch_identity)
+                    VALUES(?,'A',?,?,?,'queued',?,?,?)""",
+                    (
+                        f"batch:{slots[0]['id']}",
+                        f"重要新闻汇总 · {len(slots)} 条",
+                        titles[:1400],
+                        slots[0]["url"],
+                        stamp,
+                        stamp,
+                        fingerprint,
+                    ),
+                )
+                for member in slots:
+                    conn.exec_driver_sql(
+                        "UPDATE notifications SET status='grouped' WHERE id=?", (member["id"],)
+                    )
         stale_claim = (now - timedelta(minutes=3)).isoformat(timespec="seconds")
         conn.exec_driver_sql(
             """UPDATE notifications SET status='uncertain',error='进程中断或送达待核对'
@@ -181,12 +254,14 @@ def claim(only_id=None):
             (stale_claim,),
         )
         extra = "" if only_id is None else " AND id=?"
+        if not enabled:
+            extra += " AND notification_key LIKE 'test:%'"
         items = db.rows(
             conn,
-            """SELECT * FROM notifications WHERE status IN ('queued','retry') AND next_at<=?"""
+            """SELECT * FROM notifications WHERE status IN ('queued','retry') AND next_at<=? AND dispatch_identity=?"""
             + extra
             + " ORDER BY CASE priority WHEN 'S' THEN 0 ELSE 1 END, id LIMIT 50",
-            (stamp,) if only_id is None else (stamp, only_id),
+            (stamp, fingerprint) if only_id is None else (stamp, fingerprint, only_id),
         )
         if not items:
             return None
@@ -259,8 +334,10 @@ def notifications_view():
     with db.read() as conn:
         rows = db.rows(
             conn,
-            """SELECT id,title,body,priority,status,attempts,error,url,created_at,sent_at,next_at
+            """SELECT id,title,body,priority,status,attempts,error,url,created_at,claimed_at,requested_at,sent_at,next_at,device_confirmed_at
                     FROM notifications ORDER BY id DESC LIMIT 100""",
         )
         cfg = ledger.settings(conn, "notifications")
-    return {"items": rows, "settings": cfg, "key_configured": bool(os.getenv("BARK_DEVICE_KEY"))}
+    cfg["enabled"] = cfg["enabled"] and cfg["enabled_identity"] == credentials.identity("bark")
+    cfg.pop("enabled_identity", None)
+    return {"items": rows, "settings": cfg, "key_configured": bool(credentials.secret("bark"))}

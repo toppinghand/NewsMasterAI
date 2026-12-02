@@ -37,11 +37,13 @@ Set-Location D:\PycharmProjects\NewsMasterAI
 
 ## 启用模型或通知
 
-默认保持付费分析和 Bark 发送关闭。要启用，请使用自己账户的实际订阅周期、赠送金额、模型列表和单价。详情见 [AI 预算与凭据](docs/AI_BUDGET.md)。Bark 在 iPhone 安装并取得 device key 后按同一文档配置，再在通知中心由本人发送测试通知。
+打开[首次使用向导](http://127.0.0.1:8765/#/onboarding)。第二步或[系统设置](http://127.0.0.1:8765/#/settings)可保存 OpenAI API Key，凭据进入当前用户的 Windows 凭据管理器并立即生效。模型目录核验、应用推荐、单次生成和自动分析分别授权。默认仅处理启用后新增的新闻。[凭据、额度和首次测试教程](docs/AI_BUDGET.md)
 
-密钥可放在当前 Windows 用户的环境变量，或在仅该用户和受信任管理员可读的文件中保存。复制 `.env.example` 为本机 `.env` 后通过本地编辑器填写。也可将 `NEWSMASTER_ENV_FILE` 指向项目之外、访问权限受限的文件。更新密钥需要重启进程。浏览器设置页只显示是否已配置。请勿将密钥贴入聊天、脚本参数、公开仓库或问题报告。
+在向导第六步或[通知中心](http://127.0.0.1:8765/#/notifications)保存 Bark 设备 Key 或完整推送地址。测试推送由用户单独确认。手机实际收到后可在投递记录登记。运行面板提供 24 小时、72 小时和 7 天窗口的采样覆盖率。
 
 ## 开发与验收
+
+本次生产升级的回归结果、前后聚类指标、实际源健康、截图及外部待验事项见[正式使用前验收报告](docs/PRODUCTION_ACCEPTANCE.md)。
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt

@@ -1,0 +1,146 @@
+{
+  "browser": "Microsoft Edge via Playwright",
+  "scope": "真实 Windows 用户回环安全会话，临时数据库与本机合成凭据。模拟服务回执、账单图与历史授权明确见测试名称和证据说明。",
+  "stats": {
+    "startTime": "2026-12-02T03:09:56.231Z",
+    "duration": 42037.697,
+    "expected": 22,
+    "skipped": 0,
+    "unexpected": 0,
+    "flaky": 0
+  },
+  "cases": [
+    {
+      "name": "搜索、收藏、标签、历史、原文和时间线",
+      "file": "desk.spec.ts",
+      "status": "passed",
+      "duration_ms": 2806
+    },
+    {
+      "name": "追踪规则创建、匹配、暂停、删除均持久化",
+      "file": "desk.spec.ts",
+      "status": "passed",
+      "duration_ms": 1936
+    },
+    {
+      "name": "预算校验、其他应用费用和余额回读",
+      "file": "desk.spec.ts",
+      "status": "passed",
+      "duration_ms": 1528
+    },
+    {
+      "name": "模型与通知缺少设备凭据时清楚反馈",
+      "file": "desk.spec.ts",
+      "status": "passed",
+      "duration_ms": 1538
+    },
+    {
+      "name": "简报生成、简要与完整导出",
+      "file": "desk.spec.ts",
+      "status": "passed",
+      "duration_ms": 971
+    },
+    {
+      "name": "数据备份、日志、索引优化与保留预览",
+      "file": "desk.spec.ts",
+      "status": "passed",
+      "duration_ms": 1362
+    },
+    {
+      "name": "网络异常、重试、空结果和主题持久化",
+      "file": "desk.spec.ts",
+      "status": "passed",
+      "duration_ms": 1371
+    },
+    {
+      "name": "移动端管理菜单、主题与键盘返回焦点",
+      "file": "desk.spec.ts",
+      "status": "passed",
+      "duration_ms": 2016
+    },
+    {
+      "name": "最新分析与旧版观点分开展示，日期级证据不补造分钟",
+      "file": "evidence.spec.ts",
+      "status": "passed",
+      "duration_ms": 1082
+    },
+    {
+      "name": "真实模型测试必须经单次确认，取消不会请求模型",
+      "file": "evidence.spec.ts",
+      "status": "passed",
+      "duration_ms": 1503
+    },
+    {
+      "name": "手机可见可信度，可从近月搜索直接准备追踪规则",
+      "file": "independent.spec.ts",
+      "status": "passed",
+      "duration_ms": 1596
+    },
+    {
+      "name": "首页近期无更新可识别出历史焦点",
+      "file": "independent.spec.ts",
+      "status": "passed",
+      "duration_ms": 793
+    },
+    {
+      "name": "同额余额仅在主动重新核对后更新账本基数",
+      "file": "independent.spec.ts",
+      "status": "passed",
+      "duration_ms": 1197
+    },
+    {
+      "name": "Bark 接收回执和等待重试在历史中使用不同文案",
+      "file": "independent.spec.ts",
+      "status": "passed",
+      "duration_ms": 804
+    },
+    {
+      "name": "长期观察区分未观测与零值，逐模型显示对应窗口的调用数量",
+      "file": "production.spec.ts",
+      "status": "passed",
+      "duration_ms": 1187
+    },
+    {
+      "name": "第三方私有连接需确认，能更换和删除，重载不回显密钥",
+      "file": "production.spec.ts",
+      "status": "passed",
+      "duration_ms": 2591
+    },
+    {
+      "name": "Bark 自动关闭时可独立测试，确认发送与手机回执分别操作",
+      "file": "production.spec.ts",
+      "status": "passed",
+      "duration_ms": 1983
+    },
+    {
+      "name": "向导步骤与暂停跨刷新持久保留，完成向导不会打开自动分析",
+      "file": "production.spec.ts",
+      "status": "passed",
+      "duration_ms": 2278
+    },
+    {
+      "name": "历史任务先预览，变更上限撤销预览，获授权后可暂停恢复取消",
+      "file": "production.spec.ts",
+      "status": "passed",
+      "duration_ms": 1987
+    },
+    {
+      "name": "零账本保留空态，有账本时按北京时间补齐日期并显示模型费用占比",
+      "file": "production.spec.ts",
+      "status": "passed",
+      "duration_ms": 1097
+    },
+    {
+      "name": "推荐模式由用户切换并单独应用，保存参数和自动分析授权各自独立",
+      "file": "production.spec.ts",
+      "status": "passed",
+      "duration_ms": 1379
+    },
+    {
+      "name": "同一事件两个追踪版本保留各自标题、时间、来源及时间线链接",
+      "file": "tracking-versions.spec.ts",
+      "status": "passed",
+      "duration_ms": 899
+    }
+  ]
+}

@@ -15,7 +15,29 @@ from .metrics import outbound
 _TLS = ssl.create_default_context()
 
 
+class Unsent(ValueError):
+    """授权在排队期间改变，未提交 HTTP 数据。"""
+
+
+def secrets_in(value, keys):
+    return isinstance(value, str) and (
+        any(k and k in value for k in keys) or bool(re.search(r"sk-[A-Za-z0-9_-]{16,}", value))
+    )
+
+
+def public_id(value, keys):
+    return (
+        value
+        if isinstance(value, str)
+        and re.fullmatch(r"[A-Za-z0-9._:/-]{1,180}", value)
+        and not secrets_in(value, keys)
+        else None
+    )
+
+
 def verified_base(base, service):
+    from . import credentials
+
     parts = urlsplit(base)
     host = (parts.hostname or "").lower()
     official = "api.openai.com" if service == "openai" else "api.day.app"
@@ -24,7 +46,7 @@ def verified_base(base, service):
     if (
         not valid_url(base)
         or parts.scheme != "https"
-        or host not in hosts
+        or (host not in hosts and base.rstrip("/") != credentials.service_base(service).rstrip("/"))
         or parts.query
         or parts.fragment
         or not re.fullmatch(r"(?:/[A-Za-z0-9._~-]+)*/?", parts.path)
@@ -35,6 +57,8 @@ def verified_base(base, service):
 
 
 async def send_http(method, url, headers=None, payload=None):
+    from . import credentials
+
     # 在连接前验证所有 DNS 结果。保留设备原有代理策略。
     try:
         host, ip, _ = await public_target(url)
@@ -49,15 +73,26 @@ async def send_http(method, url, headers=None, payload=None):
     service = "openai" if "Authorization" in (headers or {}) else "bark"
     async with (
         outbound(service),
-        asyncio.timeout(60),
+        asyncio.timeout(120),
         httpx.AsyncClient(
             proxy=proxy,
             trust_env=False,
             verify=proxy_tls(host) if proxy else _TLS,
-            timeout=httpx.Timeout(45.0, connect=8),
+            timeout=httpx.Timeout(120.0, connect=8),
             follow_redirects=False,
         ) as client,
     ):
+        base, key, _ = credentials.binding(service)
+        if service == "openai":
+            allowed = (
+                key
+                and url in (base + "/models", base + "/responses")
+                and headers["Authorization"] == "Bearer " + key
+            )
+        else:
+            allowed = key and url == base + "/push" and (payload or {}).get("device_key") == key
+        if not allowed:
+            raise Unsent("服务绑定已变化")
         async with client.stream(
             method, destination, headers={**(headers or {}), "Host": host}, extensions=options, json=payload
         ) as response:
@@ -73,4 +108,5 @@ async def send_http(method, url, headers=None, payload=None):
                     "retry-after": response.headers.get("retry-after", ""),
                 },
                 content=bytes(buf),
+                extensions={"newsmaster_public_https": True},
             )

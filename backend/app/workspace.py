@@ -12,7 +12,7 @@ from . import db
 router = APIRouter()
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 DEFAULTS = {
-    "channel_weights": {},
+    "channel_weights": {"AI人工智能": 1.5, "全球科技": 1.25, "国际政治": 1.25, "全球财经": 1.25},
     "blocked_topics": [],
     "disk_budget_gb": 10,
     "network_workers": 3,
