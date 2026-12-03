@@ -37,6 +37,7 @@ def test_official_recommendation_is_zero_cost_and_account_specific(isolated, mon
     assert all(p["available"] for p in presets)
     assert [t["model"] for t in presets[1]["tiers"]] == list(catalog.PREFERRED)
     assert [p["tiers"][0]["daily_limit"] for p in presets] == [100, 450, 700]
+    assert all([tier["concurrency"] for tier in p["tiers"]] == [2, 1, 1] for p in presets)
     assert presets[1]["tiers"][2]["cache_write_price"] == 10
     saved = api.apply_recommendations(api.Profile(mode="balanced"))
     assert not saved["enabled"] and not api.get_budget()["usage"]
@@ -129,6 +130,49 @@ def test_first_day_cap_platform_snapshot_and_usage_series(isolated, monkeypatch)
     assert budget["by_channel"][0]["cost_usd"] == 1.9 and budget["daily_series"][0]["cost_usd"] == 1.9
     assert budget["average_event_usd"] == 1.9 and budget["last_reconciled_at"]
     assert budget["cycles"][0]["cost_usd"] == 1.9
+
+
+def test_model_concurrency_settings_save_all_tiers_and_reject_overflow_atomically(isolated, monkeypatch):
+    tiers = f.configure(monkeypatch)
+    assert [tier["concurrency"] for tier in tiers] == [4, 4, 4]
+    for limit in (8, 16):
+        api.put_models({"tiers": [tier | {"concurrency": limit} for tier in tiers]})
+        assert [tier["concurrency"] for tier in api.get_models()["tiers"]] == [limit] * 3
+
+    before = api.get_models()
+    invalid = [tier | {"concurrency": limit} for tier, limit in zip(tiers, (8, 17, 1))]
+    with pytest.raises(HTTPException, match="并发上限") as exc:
+        api.put_models({"tiers": invalid, "enabled": False})
+    assert exc.value.status_code == 422
+    assert api.get_models() == before
+
+
+def test_all_three_tiers_can_hold_sixteen_reservations_each_within_budget(isolated, monkeypatch):
+    config = f.configure(monkeypatch)
+    tiers = [tier | {"concurrency": 16, "daily_limit": 100} for tier in config]
+    api.put_models({"tiers": tiers})
+
+    def reserve(tier, key, amount=100):
+        with db.write() as conn:
+            return ledger.reserve(conn, key, tier["model"], "event", 1, None, amount, tier)
+
+    with pytest.raises(ledger.Gate, match="^budget$"):
+        reserve(tiers[0], "too-expensive", 101 * ledger.SCALE)
+    reservations = [
+        reserve(tier, f"tier-{tier['tier']}-{n}")
+        for n in range(16)
+        for tier in tiers
+    ]
+    for tier in tiers:
+        with pytest.raises(ledger.Gate, match="concurrency"):
+            reserve(tier, f"tier-{tier['tier']}-17")
+    with db.write() as conn:
+        counts = conn.exec_driver_sql(
+            "SELECT tier,count(*) FROM api_usage WHERE status='reserved' GROUP BY tier ORDER BY tier"
+        ).all()
+        assert counts == [(1, 16), (2, 16), (3, 16)]
+        ledger.finish(conn, reservations[0], "rejected", actual=0)
+    assert reserve(tiers[0], "tier-1-17") > reservations[-1]
 
 
 def test_profile_input_ceiling_fallback_concurrency_and_usage(isolated, monkeypatch):

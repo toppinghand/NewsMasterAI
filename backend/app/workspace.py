@@ -2,15 +2,17 @@
 
 import json
 from datetime import datetime, timedelta, timezone
+from threading import Lock
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from . import db
+from . import db, metrics
 
 router = APIRouter()
 SHANGHAI = ZoneInfo("Asia/Shanghai")
+_network_settings_lock = Lock()
 DEFAULTS = {
     "channel_weights": {"AI人工智能": 1.5, "全球科技": 1.25, "国际政治": 1.25, "全球财经": 1.25},
     "blocked_topics": [],
@@ -62,6 +64,14 @@ def init():
             "CREATE INDEX IF NOT EXISTS tracking_outbox ON tracking_matches(notice_state,rule_id)"
         )
         conn.exec_driver_sql("PRAGMA user_version=1")
+    _sync_network_limit()
+
+
+def _sync_network_limit():
+    # 并行保存后按数据库中的最新提交应用设置。未配置的旧工作台沿用 4 路出站。
+    with _network_settings_lock, db.read() as conn:
+        value = conn.exec_driver_sql("SELECT value FROM app_settings WHERE key='network_workers'").scalar()
+        metrics.set_outbound_limit(json.loads(value) if value is not None else metrics.DEFAULT_OUTBOUND_LIMIT)
 
 
 def audit(conn, message, level="info"):
@@ -117,7 +127,7 @@ class Settings(StrictModel):
     channel_weights: dict[str, float] = Field(default_factory=dict, max_length=40)
     blocked_topics: list[str] = Field(default_factory=list, max_length=50)
     disk_budget_gb: float = Field(default=10, ge=0.05, le=500)
-    network_workers: int = Field(default=3, ge=1, le=4)
+    network_workers: int = Field(default=3, ge=1, le=metrics.MAX_NETWORK_CONCURRENCY)
     backup_keep_days: int = Field(default=14, ge=2, le=180)
 
     @field_validator("channel_weights")
@@ -153,6 +163,8 @@ def patch_settings(body: Settings):
                 (key, json.dumps(value, ensure_ascii=False)),
             )
         audit(conn, "更新运行与阅读偏好")
+    if "network_workers" in fields:
+        _sync_network_limit()
     return settings()
 
 

@@ -19,6 +19,7 @@ from . import intelligence_notifications as outbox
 from . import intelligence_notice_text as notice_text
 from . import intelligence_renewal as renewal
 from . import intelligence_batches as batches
+from .metrics import MAX_MODEL_CONCURRENCY
 
 router = APIRouter()
 router.include_router(batches.router)
@@ -63,7 +64,7 @@ class Tier(ConfigModel):
     max_input_tokens: int = Field(default=12000, ge=4096, le=64000)
     timeout_seconds: int = Field(default=60, ge=5, le=120)
     retries: int = Field(default=2, ge=0, le=2)
-    concurrency: int = Field(default=4, ge=1, le=4)
+    concurrency: int = Field(default=4, ge=1, le=MAX_MODEL_CONCURRENCY)
     allow_fallback: bool = True
     price_checked_at: date | None = None
     cache_write_price: float | None = Field(default=None, gt=0, le=20000)
@@ -149,7 +150,12 @@ def merge(cls, old, changes):
         return cls.model_validate(
             {**{k: v for k, v in old.items() if k in cls.model_fields}, **changes}
         ).model_dump(mode="json")
-    except ValidationError:
+    except ValidationError as exc:
+        if cls is ModelOptions and any(
+            issue["loc"][-1:] == ("concurrency",)
+            for issue in exc.errors(include_input=False, include_url=False, include_context=False)
+        ):
+            raise HTTPException(422, f"各级模型的并发上限须为 1～{MAX_MODEL_CONCURRENCY} 的整数") from None
         raise HTTPException(422, "参数类型、数值范围或日期格式无效") from None
 
 

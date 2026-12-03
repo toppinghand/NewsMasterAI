@@ -23,6 +23,8 @@ import {
   api,
   beijingDate,
   Heading,
+  maxTierConcurrency,
+  maxNetworkConcurrency,
   money,
   safeUrl,
   Section,
@@ -589,7 +591,7 @@ const costs: Record<
   max_input_tokens: "最大输入 Token",
   timeout_seconds: "请求超时（秒）",
   retries: "明确未计费时的重试次数",
-  concurrency: "并发上限",
+  concurrency: `并发上限（1～${maxTierConcurrency}）`,
 };
 function DailyModelUsage({
   usage,
@@ -784,6 +786,11 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
             <p className="hint">
               调用次数按北京时间当天的本机账本统计，包含已预留、失败和重试的请求。分母为已保存的每日上限。
             </p>
+            <p className="hint">
+              并发上限按级设置。若希望三级同时各运行 {maxTierConcurrency}{" "}
+              个任务，请在「阅读与存储偏好」中将后台并发数设为{" "}
+              {maxNetworkConcurrency}。新闻采集也会占用后台名额。
+            </p>
             <datalist id="models">
               {d.verified_models.map((v) => (
                 <option key={v} value={v} />
@@ -841,7 +848,7 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
                               max_input_tokens: 64000,
                               timeout_seconds: 120,
                               retries: 2,
-                              concurrency: 8,
+                              concurrency: maxTierConcurrency,
                               daily_limit: 20000,
                             } as Record<string, number>
                           )[k]

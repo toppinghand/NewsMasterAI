@@ -375,7 +375,8 @@ async def execute(item):
 class Runner:
     def __init__(self):
         self.scheduler = AsyncIOScheduler(timezone="Asia/Shanghai")
-        self.active = set()
+        self.active = {}
+        self.worker_count = 0
         self.closed = False
         self.plan_task = None
         self.flush_task = None
@@ -412,9 +413,9 @@ class Runner:
             except Exception:
                 log.error("Database unavailable during health recording")
 
-    async def drain(self):
+    async def drain(self, slot):
         for _ in range(30):
-            if self.closed:
+            if self.closed or slot >= self.worker_count:
                 return
             item = await asyncio.to_thread(claim)
             if not item:
@@ -439,17 +440,16 @@ class Runner:
             self.flush_task = asyncio.create_task(
                 self.background(intelligence.flush_notifications(), "通知投递")
             )
-        workers = (await asyncio.to_thread(ws.settings))["network_workers"]
-        self.active = {t for t in self.active if not t.done()}
-        for _ in range(workers - len(self.active)):
-            self.active.add(
-                asyncio.create_task(self.background(self.drain(), "任务执行"))
-            )
+        self.worker_count = (await asyncio.to_thread(ws.settings))["network_workers"]
+        self.active = {slot: task for slot, task in self.active.items() if not task.done()}
+        for slot in range(self.worker_count):
+            if slot not in self.active:
+                self.active[slot] = asyncio.create_task(self.background(self.drain(slot), "任务执行"))
 
     async def close(self):
         self.closed = True
         self.scheduler.shutdown(wait=False)
-        tasks = list(self.active) + [t for t in (self.plan_task, self.flush_task) if t]
+        tasks = list(self.active.values()) + [t for t in (self.plan_task, self.flush_task) if t]
         if tasks:
             _, pending = await asyncio.wait(tasks, timeout=6)
             for task in pending:

@@ -19,6 +19,7 @@ import {
   publication,
   Heading,
   kinds,
+  maxNetworkConcurrency,
   safeUrl,
   Section,
   splitList,
@@ -819,13 +820,13 @@ export function PreferencesForm({
           />
         </label>
         <label>
-          采集并发数
+          后台并发数（1～{maxNetworkConcurrency}）
           <input
             required
             type="number"
             name="workers"
             min="1"
-            max="4"
+            max={maxNetworkConcurrency}
             defaultValue={p.network_workers}
           />
         </label>

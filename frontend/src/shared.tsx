@@ -16,6 +16,9 @@ import {
   RefreshCw,
 } from "lucide-react";
 
+export const maxTierConcurrency = 16;
+export const maxNetworkConcurrency = 3 * maxTierConcurrency;
+
 export interface EventRow {
   id: number;
   title: string;
