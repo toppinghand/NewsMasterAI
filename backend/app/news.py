@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
 from . import db, news_related, news_quality, news_edits
-from .workspace import DEFAULTS
+from .workspace import DEFAULTS, SHANGHAI
 from .news_catalog import CHANNELS
 from .news_collect import collect, due_sources as due_sources, sources
 from .news_net import public_target
@@ -19,6 +19,12 @@ from .news_store import dump, init as init
 router = APIRouter()
 router.include_router(news_edits.router)
 
+# A date-only report sorts at the start of its Beijing date. No publication date
+# means the reader sees the event's archive timestamp instead.
+REPORT_TIME = """CASE WHEN published_precision='day' AND published_at IS NOT NULL
+    THEN julianday(published_at,'+8 hours','start of day','-8 hours')
+    ELSE julianday(coalesce(published_at,updated_at)) END"""
+
 
 def table(conn, name):
     return bool(
@@ -26,7 +32,7 @@ def table(conn, name):
     )
 
 
-def serialize(row):
+def serialize(row, *, editorial=False):
     row = dict(row)
     for k, default in (("entities", []), ("tags", []), ("score_reasons", {})):
         row[k] = json.loads(row[k]) if row.get(k) else default
@@ -39,10 +45,16 @@ def serialize(row):
         adjustment = row.pop("ai_delta", 0)
         if adjustment:
             row["score_reasons"]["AI 重要性校准"] = adjustment
-        row["score_reasons"]["时效"] = row.pop("freshness")
-        if row["preference_delta"]:
-            row["score_reasons"]["阅读偏好"] = row["preference_delta"]
-        row.pop("preference_delta")
+        freshness = row.pop("freshness")
+        preference = row.pop("preference_delta")
+        if editorial:
+            row["score_reasons"].pop("时效", None)
+            row["score_reasons"].pop("兴趣", None)
+        else:
+            row["score_reasons"]["时效"] = freshness
+            if preference:
+                row["score_reasons"]["阅读偏好"] = preference
+        row.pop("score_base")
         row["score"] = row.pop("rank_score")
     analysis = row.pop("ai_result", None)
     row["ai_evidence_types"] = []
@@ -55,7 +67,23 @@ def serialize(row):
     return row
 
 
-def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, event_id=None, days=None):
+def _query(
+    conn,
+    q,
+    channel,
+    page,
+    limit,
+    saved,
+    scope,
+    sort,
+    kind,
+    topic,
+    tag,
+    event_id=None,
+    days=None,
+    *,
+    focus_window=None,
+):
     where = []
     args = []
     has_ai = table(conn, "ai_analyses") and bool(
@@ -70,6 +98,10 @@ def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, 
             )
         }
     weights = preferences.get("channel_weights", DEFAULTS["channel_weights"])
+    if focus_window:
+        where.append("""e.published_at>=? AND e.published_at<?
+                       AND (e.published_precision='day' OR e.published_at<=?)""")
+        args.extend(focus_window)
     if days is not None:
         if days not in (1, 7, 30):
             raise HTTPException(422, "时间范围支持最近 1、7 或 30 天")
@@ -129,9 +161,10 @@ def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, 
     total = conn.exec_driver_sql("SELECT COUNT(*) FROM events e" + predicate, tuple(args)).scalar()
     if not total:
         return {"items": [], "total": 0, "page": page, "limit": limit}
+    provenance = "AND z.provenance IN ('openai','compatible')" if focus_window else ""
     ai_join = (
-        """LEFT JOIN ai_analyses ai ON ai.id = (SELECT z.id FROM ai_analyses z
-                WHERE z.event_id=e.id AND z.revision=e.revision ORDER BY z.tier DESC,z.id DESC LIMIT 1)"""
+        f"""LEFT JOIN ai_analyses ai ON ai.id = (SELECT z.id FROM ai_analyses z
+                WHERE z.event_id=e.id AND z.revision=e.revision {provenance} ORDER BY z.tier DESC,z.id DESC LIMIT 1)"""
         if has_ai
         else ""
     )
@@ -142,32 +175,45 @@ def _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, 
     ranked = """CASE feedback WHEN 'dislike' THEN -18 WHEN 'like' THEN 4 ELSE 0 END
       +min(4,coalesce(eng.n,0))
       +cast(round((coalesce(json_extract(?, '$.' || e.channel),1)-1)*8) AS INTEGER)"""
-    order = (
-        "read_at DESC"
-        if scope == "history"
-        else "updated_at DESC"
-        if sort == "recent"
-        else "rank_score DESC, updated_at DESC"
+    score_base = "e.score"
+    rank = "score_base - coalesce(json_extract(score_reasons,'$.时效'),0) + freshness + preference_delta + ai_delta"
+    order = {"recent": "updated_at DESC", "published": f"{REPORT_TIME} DESC"}.get(
+        sort, "rank_score DESC, updated_at DESC"
     )
+    if scope == "history":
+        order = "read_at DESC"
+    if focus_window:
+        # score_for caps its stored total at 100. Recover its components before
+        # removing time and interest, so two capped reports retain their factual differences.
+        score_base = """(CASE WHEN e.score=100 AND json_type(e.score_reasons,'$.基础分')='integer'
+            THEN (SELECT sum(value) FROM json_each(e.score_reasons) WHERE type IN ('integer','real'))
+            ELSE e.score END - coalesce(json_extract(e.score_reasons,'$.时效'),0)
+            - coalesce(json_extract(e.score_reasons,'$.兴趣'),0))"""
+        rank = "score_base + ai_delta"
+        order = f"rank_score DESC, {REPORT_TIME} DESC"
     records = db.rows(
         conn,
         f"""WITH engaged AS MATERIALIZED (
         SELECT channel,count(*) AS n FROM events INDEXED BY event_engaged WHERE saved OR feedback='like' GROUP BY channel
       ), filtered AS (
         SELECT e.*,(SELECT s.kind FROM articles a JOIN sources s ON s.id=a.source_id WHERE a.url=e.origin_url) AS primary_kind,
-          {ai} AS ai_result,{freshness} AS freshness,{ranked} AS preference_delta
+          {ai} AS ai_result,{freshness} AS freshness,{ranked} AS preference_delta,{score_base} AS score_base
         FROM events e {ai_join} LEFT JOIN engaged eng ON eng.channel=e.channel{predicate}
       ), adjusted AS (
         SELECT *, CASE WHEN json_type(ai_result,'$.importance')='integer' AND json_array_length(ai_result,'$.claims')>0
-          THEN cast(round((json_extract(ai_result,'$.importance')-score)*0.15) AS INTEGER) ELSE 0 END AS ai_delta
+          THEN cast(round((json_extract(ai_result,'$.importance')-score_base)*0.15) AS INTEGER) ELSE 0 END AS ai_delta
         FROM filtered
       )
-      SELECT *, min(100,max(0,score - coalesce(json_extract(score_reasons,'$.时效'),0)
-        +freshness+preference_delta+ai_delta)) AS rank_score FROM adjusted
+      SELECT *, min(100,max(0,{rank})) AS rank_score FROM adjusted
       ORDER BY {order},id DESC LIMIT ? OFFSET ?""",
         (dump(weights), *args, limit, (page - 1) * limit),
     )
-    return {"items": [serialize(r) for r in records], "total": total, "page": page, "limit": limit}
+    return {
+        "items": [serialize(r, editorial=bool(focus_window)) for r in records],
+        "total": total,
+        "page": page,
+        "limit": limit,
+    }
 
 
 def list_events(
@@ -185,6 +231,44 @@ def list_events(
 ):
     with db.read() as conn:
         return _query(conn, q, channel, page, limit, saved, scope, sort, kind, topic, tag, days=days)
+
+
+@router.get("/home-news")
+def home_news():
+    now = datetime.fromisoformat(db.now())
+    midnight = now.astimezone(SHANGHAI).replace(hour=0, minute=0, second=0, microsecond=0)
+    window = [
+        t.astimezone(timezone.utc).isoformat(timespec="seconds")
+        for t in (midnight, midnight + timedelta(days=1), now)
+    ]
+    with db.read() as conn:
+        # Both sections must describe the same archive even if a collector commits between reads.
+        conn.exec_driver_sql("BEGIN")
+        options = dict(
+            q="", channel="", page=1, saved=False, scope="all", sort="score", kind="", topic="", tag=""
+        )
+        candidates = _query(conn, limit=1, focus_window=window, **options)["items"]
+        focus = candidates[0] if candidates else None
+        highlights = _query(conn, limit=6, days=1, **options)["items"]
+        period = "24h"
+        if not highlights:
+            highlights = _query(conn, limit=6, **options)["items"]
+            period = "archive"
+        chosen = [r for r in highlights if not focus or r["id"] != focus["id"]][:5]
+        by_id = {r["id"]: r for r in chosen}
+        if chosen:
+            placeholders = ",".join("?" for _ in chosen)
+            ordering = conn.exec_driver_sql(
+                f"SELECT id FROM events WHERE id IN ({placeholders}) ORDER BY {REPORT_TIME} DESC,id DESC",
+                tuple(by_id),
+            )
+            chosen = [by_id[eid] for (eid,) in ordering]
+    return {
+        "date": midnight.date().isoformat(),
+        "focus": focus,
+        "highlights": chosen,
+        "highlights_period": period,
+    }
 
 
 @router.get("/events")

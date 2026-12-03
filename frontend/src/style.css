@@ -296,7 +296,8 @@ nav {
   display: flex;
   align-items: stretch;
   gap: clamp(12px, 2.5vw, 42px);
-  overflow: auto;
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
 nav a {
@@ -315,7 +316,7 @@ nav .current {
 nav .current:after {
   content: "";
   position: absolute;
-  inset: auto 0 -1px;
+  inset: auto 0 0;
   height: 3px;
   background: var(--accent);
 }

@@ -212,3 +212,100 @@ def test_bilingual_glosses_and_action_conflicts():
     assert news_lexical.agreement(left, right) > 0
     veto = news_lexical.signature("Parliament rejects airport railway construction proposal", "")
     assert news_lexical.agreement(left, veto) == 0
+
+
+def home_event(name, published, score, *, updated=None, precision="instant", reasons=None, feedback=""):
+    with db.write() as c:
+        return c.exec_driver_sql(
+            """INSERT INTO events(title,summary,channel,region,topic,score,confidence,score_reasons,
+            entities,features,created_at,updated_at,published_at,published_precision,source_name,origin_url,feedback)
+            VALUES(?,'','全球要闻','','',?,'媒体报道',?,'[]','{}',?,?,?,?, '测试通讯社',?,?)""",
+            (
+                name,
+                score,
+                json.dumps(reasons or {}, ensure_ascii=False),
+                db.now(),
+                updated or published or db.now(),
+                published,
+                precision,
+                "https://example.org/" + name,
+                feedback,
+            ),
+        ).lastrowid
+
+
+def test_home_focus_uses_beijing_publication_date_and_editorial_importance(reader, monkeypatch):
+    monkeypatch.setattr(db, "now", lambda: "2026-12-03T04:00:00+00:00")
+    # Different published scores can include different amounts for age and interests.
+    winner = home_event("earlier", "2026-12-02T16:00:00+00:00", 77, reasons={"时效": 5}, feedback="dislike")
+    home_event("later-liked", db.now(), 98, reasons={"时效": 20, "兴趣": 12}, feedback="like")
+    home_event("yesterday-updated", "2026-12-02T15:59:59+00:00", 99, updated=db.now())
+    home_event("undated", None, 100)
+    home_event("future", "2026-12-03T04:00:01+00:00", 100)
+    home_event("tomorrow", "2026-12-03T16:00:00+00:00", 100)
+    response = reader.get("/api/home-news")
+    assert response.is_success, response.text
+    result = response.json()
+    assert result["date"] == "2026-12-03" and result["focus"]["id"] == winner
+    assert result["focus"]["score"] == 72
+    assert "时效" not in result["focus"]["score_reasons"]
+    assert result["highlights_period"] == "24h" and winner not in [r["id"] for r in result["highlights"]]
+
+
+def test_home_focus_day_precision_and_deterministic_ties(reader, monkeypatch):
+    # Sources that give a calendar date may store its UTC or Beijing midnight.
+    monkeypatch.setattr(db, "now", lambda: "2026-12-02T17:00:00+00:00")
+    home_event("china-date", "2026-12-02T16:00:00+00:00", 70, precision="day")
+    same_day = home_event("utc-date", "2026-12-03T00:00:00+00:00", 70, precision="day")
+    assert reader.get("/api/home-news").json()["focus"]["id"] == same_day
+    exact = home_event("time-known", db.now(), 70)
+    assert reader.get("/api/home-news").json()["focus"]["id"] == exact
+
+
+def test_home_shortlists_before_sorting_and_keeps_publication_sort_separate(reader, monkeypatch):
+    monkeypatch.setattr(db, "now", lambda: "2026-12-03T04:00:00+00:00")
+    winner = home_event("top", db.now(), 96)
+    updated = "2026-12-03T03:30:00+00:00"
+    best = home_event("oldest-best", "2026-12-02T18:00:00+00:00", 80, updated=updated)
+    middle = home_event("middle", "2026-12-02T20:00:00+00:00", 70, updated=updated)
+    tied1 = home_event("tie-1", "2026-12-03T01:00:00+00:00", 60, updated=updated)
+    tied2 = home_event("tie-2", "2026-12-03T01:00:00+00:00", 55, updated=updated)
+    undated = home_event("collection-date", None, 76, updated="2026-12-03T00:30:00+00:00")
+    latest = home_event("latest-low", "2026-12-03T03:45:00+00:00", 20, updated=updated)
+    home = reader.get("/api/home-news").json()
+    assert home["focus"]["id"] == winner
+    assert [r["id"] for r in home["highlights"]] == [tied2, tied1, undated, middle, best]
+    assert reader.get("/api/events?sort=published&limit=1&page=2").json()["items"][0]["id"] == latest
+    published = reader.get("/api/events?sort=published").json()["items"]
+    assert [r["id"] for r in published] == [winner, latest, tied2, tied1, undated, middle, best]
+    assert reader.get("/api/events?sort=recent").json()["items"][-1]["id"] == undated
+
+
+def test_home_empty_today_keeps_historical_highlights(reader, monkeypatch):
+    monkeypatch.setattr(db, "now", lambda: "2026-12-03T04:00:00+00:00")
+    assert reader.get("/api/home-news").json()["focus"] is None
+    old = home_event("previous", "2026-11-20T00:00:00+00:00", 96)
+    home = reader.get("/api/home-news").json()
+    assert home["focus"] is None and home["highlights_period"] == "archive"
+    assert [e["id"] for e in home["highlights"]] == [old]
+
+
+def test_home_focus_only_calibrates_from_current_attributed_analysis(reader, monkeypatch):
+    monkeypatch.setattr(db, "now", lambda: "2026-12-03T04:00:00+00:00")
+    trusted = home_event("trusted", db.now(), 64)
+    simulated = home_event("simulated", db.now(), 68)
+    outdated = home_event("prior-revision", db.now(), 68)
+    with db.write() as c:
+        result = json.dumps({"importance": 100, "claims": [{"kind": "reported", "source_ids": [1]}]})
+        for eid, rev, source in [
+            (trusted, 1, "openai"),
+            (simulated, 1, "simulated"),
+            (outdated, 2, "openai"),
+        ]:
+            c.exec_driver_sql(
+                """INSERT INTO ai_analyses(work_key,event_id,revision,tier,model,result_json,sources_json,
+                created_at,provenance) VALUES(?,?,?,1,'fixture',?,'[]',?,?)""",
+                (str(eid), eid, rev, result, db.now(), source),
+            )
+    focus = reader.get("/api/home-news").json()["focus"]
+    assert focus["id"] == trusted and focus["score"] == 69

@@ -479,10 +479,20 @@ export function Pager({
     </div>
   ) : null;
 }
+const beijingDateFormat = new Intl.DateTimeFormat("sv-SE", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Asia/Shanghai",
+});
+export function beijingDate(value: number | string) {
+  const date = new Date(value);
+  return Number.isFinite(date.valueOf()) ? beijingDateFormat.format(date) : "";
+}
 export function publication(v?: string, precision?: string, full = false) {
   if (precision === "day" && v) {
-    const day = /^\d{4}-\d{2}-\d{2}/.exec(v);
-    if (day) return day[0] + "（日期）";
+    const day = beijingDate(v);
+    return day ? day + "（日期）" : "—";
   }
   return stamp(v, full ? "full" : "short");
 }

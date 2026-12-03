@@ -144,6 +144,20 @@ test("网络异常、重试、空结果和主题持久化", async ({ page }) => 
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
 
+test("当前新闻栏目的下划线不会撑出纵向滚动条", async ({ page }) => {
+  await page.goto("/");
+  const navigation = page.getByRole("navigation", { name: "新闻栏目" });
+  for (const width of [1440, 800, 711]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(navigation.locator("a[aria-current='page']")).toBeVisible();
+    expect(
+      await navigation.evaluate(
+        (node) => node.scrollHeight - node.clientHeight,
+      ),
+    ).toBe(0);
+  }
+});
+
 test("移动端管理菜单、主题与键盘返回焦点", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto("/");

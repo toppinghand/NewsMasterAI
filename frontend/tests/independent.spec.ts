@@ -12,7 +12,7 @@ test("手机可见可信度，可从近月搜索直接准备追踪规则", async
 }) => {
   await page.setViewportSize({ width: 390, height: 850 });
   await page.goto("/");
-  await expect(page.getByText("近 24 小时更新 · 重要优先")).toBeVisible();
+  await expect(page.getByText("北京时间今日 · 重要性最高")).toBeVisible();
   await page.locator(".mobile-sections summary").click();
   await page
     .locator(".mobile-sections")
@@ -34,13 +34,35 @@ test("手机可见可信度，可从近月搜索直接准备追踪规则", async
   await expect(page.getByLabel("关键词组合")).toBeEmpty();
 });
 
-test("首页近期无更新可识别出历史焦点", async ({ page }) => {
-  await page.route("**/api/events?*days=1", (route) =>
-    route.fulfill({ json: { total: 0, items: [] } }),
-  );
+test("首页无当日候选时保留空焦点，旧报道只进入历史精选", async ({ page }) => {
+  await page.route("**/api/home-news", async (route) => {
+    const response = await route.fetch(),
+      home = await response.json();
+    const archive = {
+      ...home.focus,
+      id: 91,
+      title: "测试档案中的旧报道",
+      published_at: "2024-01-19T03:00:00Z",
+    };
+    await route.fulfill({
+      response,
+      json: {
+        ...home,
+        focus: null,
+        highlights: [archive],
+        highlights_period: "archive",
+      },
+    });
+  });
   await page.goto("/");
-  await expect(page.getByText("近 24 小时无更新 · 历史焦点")).toBeVisible();
-  await expect(page.getByRole("link", { name: "阅读事件" })).toBeVisible();
+  await expect(page.getByText("今日暂无焦点报道")).toBeVisible();
+  await expect(page.getByRole("link", { name: "阅读事件" })).toHaveCount(0);
+  await expect(
+    page.getByText("近 24 小时暂无其他重点报道，以下为历史精选。"),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "测试档案中的旧报道" }),
+  ).toBeVisible();
 });
 
 test("同额余额仅在主动重新核对后更新账本基数", async ({ page, request }) => {

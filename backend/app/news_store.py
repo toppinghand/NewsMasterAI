@@ -55,6 +55,7 @@ DDL = [
       event_id INTEGER REFERENCES events(id) ON DELETE CASCADE,token TEXT NOT NULL,PRIMARY KEY(event_id,token))""",
     "CREATE INDEX IF NOT EXISTS event_keys_token ON event_keys(token,event_id)",
     "CREATE INDEX IF NOT EXISTS event_date ON events(updated_at DESC)",
+    "CREATE INDEX IF NOT EXISTS event_publication ON events(published_at)",
     "CREATE INDEX IF NOT EXISTS event_score ON events(score DESC,updated_at DESC)",
     "CREATE INDEX IF NOT EXISTS event_channel ON events(channel,updated_at DESC)",
     "CREATE INDEX IF NOT EXISTS event_engaged ON events(channel) WHERE saved OR feedback='like'",

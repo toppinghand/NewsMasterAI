@@ -16,6 +16,7 @@ import {
 import {
   address,
   api,
+  beijingDate,
   cnChannels,
   editions,
   EventList,
@@ -51,41 +52,51 @@ interface Overview {
   now: string;
 }
 export function Home({ setup }: { setup?: ReactNode }) {
-  const [version, setVersion] = useState(0);
+  const [version, setVersion] = useState(Date.now);
   useEffect(() => {
     const interval = 300_000;
     let last = Date.now();
-    const refresh = () => {
-      if (!document.hidden && Date.now() - last >= interval) {
-        last = Date.now();
-        setVersion((v) => v + 1);
+    let timer: number;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      const now = Date.now();
+      if (
+        now - last >= interval ||
+        now < last ||
+        beijingDate(now) !== beijingDate(last)
+      ) {
+        last = now;
+        setVersion(now);
       }
+      const toMidnight = 86_400_000 - ((now + 8 * 3_600_000) % 86_400_000);
+      timer = window.setTimeout(
+        schedule,
+        Math.min(interval - (now - last), toMidnight),
+      );
     };
-    const timer = window.setInterval(refresh, interval);
-    document.addEventListener("visibilitychange", refresh);
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
     return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
     };
   }, []);
   const dash = useData<Overview>("/dashboard", version),
-    today = useData<Items<EventRow>>(
-      "/events?limit=8&sort=score&days=1",
-      version,
-    ),
-    archive = useData<Items<EventRow>>(
-      today.data?.items.length === 0 ? "/events?limit=8&sort=score" : null,
-      version,
-    ),
+    home = useData<{
+      date: string;
+      focus: EventRow | null;
+      highlights: EventRow[];
+      highlights_period: "24h" | "archive";
+    }>("/home-news", version),
     recent = useData<Items<EventRow>>("/events?limit=36&sort=recent", version),
     ai = useData<Items<EventRow>>(
       "/events?scope=ai&limit=4&sort=score",
       version,
     );
-  const useArchive = today.data?.items.length === 0,
-    lead = useArchive ? archive : today,
-    main = lead.data?.items[0],
-    items = lead.data?.items.slice(1, 6) || [];
+  const selection =
+    home.data?.date === beijingDate(version) ? home.data : undefined;
+  const main = selection?.focus;
   const counts = new Map<string, number>();
   const wire = (recent.data?.items || [])
     .filter((e) => {
@@ -114,71 +125,75 @@ export function Home({ setup }: { setup?: ReactNode }) {
         <div className="front-main">
           <div className="section-heading">
             <h2>焦点报道</h2>
-            <span className="micro">
-              {useArchive && main
-                ? "近 24 小时无更新 · 历史焦点"
-                : "近 24 小时更新 · 重要优先"}
-            </span>
+            <span className="micro">北京时间今日 · 重要性最高</span>
           </div>
-          {lead.error ? (
-            <State error={lead.error} retry={lead.refresh} />
-          ) : lead.data ? (
+          {home.error ? (
+            <State error={home.error} retry={home.refresh} />
+          ) : main ? (
             <div className="lead">
               <div className="lead-story">
-                {main ? (
-                  <>
-                    <Meta e={main} />
-                    <h2>
-                      <a href={"#/event/" + main.id}>
-                        {main.title_zh || main.title}
-                      </a>
-                    </h2>
-                    {(main.summary_zh || main.summary) && (
-                      <p className="lead-summary">{storyExcerpt(main)}</p>
-                    )}
-                    <div className="lead-links">
-                      <a href={"#/event/" + main.id} className="read-link">
-                        阅读事件
-                        <ArrowRight size={16} />
-                      </a>
-                      {main.independent_count != null &&
-                        main.independent_count > 1 && (
-                          <a
-                            href={"#/event/" + main.id + "?tab=sources"}
-                            className="text-link"
-                          >
-                            对照 {main.independent_count} 个独立来源
-                          </a>
-                        )}
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <span className="channel">新闻采集</span>
-                    <h2>等待首批报道</h2>
-                    <p>启用公开新闻源后，采集到的重点事件将出现在这里。</p>
-                    <a className="read-link" href="#/sources">
-                      查看新闻源
-                      <ArrowRight size={16} />
-                    </a>
-                  </>
+                <Meta e={main} />
+                <h2>
+                  <a href={"#/event/" + main.id}>
+                    {main.title_zh || main.title}
+                  </a>
+                </h2>
+                {(main.summary_zh || main.summary) && (
+                  <p className="lead-summary">{storyExcerpt(main)}</p>
                 )}
+                <div className="lead-links">
+                  <a href={"#/event/" + main.id} className="read-link">
+                    阅读事件
+                    <ArrowRight size={16} />
+                  </a>
+                  {main.independent_count != null &&
+                    main.independent_count > 1 && (
+                      <a
+                        href={"#/event/" + main.id + "?tab=sources"}
+                        className="text-link"
+                      >
+                        对照 {main.independent_count} 个独立来源
+                      </a>
+                    )}
+                </div>
               </div>
               <figure className="atlas">
                 <img src="/atlas.jpg" alt="原创版画风格的地球栏目插画" />
                 <figcaption>全球要闻 · 栏目插画</figcaption>
               </figure>
             </div>
+          ) : selection ? (
+            <State title="今日暂无焦点报道">
+              {dash.data?.counts?.articles === 0 ? (
+                <>
+                  <p>尚未收录新闻。可查看新闻源的采集状态。</p>
+                  <a className="text-link" href="#/sources">
+                    查看新闻源 <ArrowRight size={15} />
+                  </a>
+                </>
+              ) : (
+                "目前尚无已确认在北京时间今天发布的候选报道。"
+              )}
+            </State>
           ) : (
             <State loading />
           )}
-          <Section title="重点新闻" href="/channels">
-            {items.length ? (
-              <EventList items={items} />
-            ) : lead.data ? (
+          <Section title="重点新闻" href="/channels?sort=published">
+            {selection?.highlights.length ? (
+              <>
+                {selection.highlights_period === "archive" && (
+                  <p className="hint">
+                    近 24 小时暂无其他重点报道，以下为历史精选。
+                  </p>
+                )}
+                <EventList items={selection.highlights} />
+              </>
+            ) : selection ? (
               <State title="暂无更多重点新闻" />
+            ) : home.error ? (
+              <p className="hint">重点新闻暂时无法读取。</p>
             ) : (
-              !lead.error && <State loading />
+              <State loading />
             )}
           </Section>
         </div>
@@ -258,6 +273,7 @@ export function Listing({
     page = Math.max(1, Number(params.get("page")) || 1),
     channel = params.get("channel") || "",
     tab = params.get("tab") || "all",
+    readingHistory = view === "library" && tab === "history",
     sort = params.get("sort") || (view === "events" ? "recent" : "score"),
     topic = params.get("topic") || "",
     days = ["1", "7", "30"].includes(params.get("days") || "")
@@ -450,11 +466,19 @@ export function Listing({
         </select>
         <select
           aria-label="排序"
-          value={sort}
+          value={readingHistory ? "read_at" : sort}
+          disabled={readingHistory}
           onChange={(e) => change({ sort: e.target.value })}
         >
-          <option value="score">重要优先</option>
-          <option value="recent">最近更新</option>
+          {readingHistory ? (
+            <option value="read_at">最近阅读</option>
+          ) : (
+            <>
+              <option value="score">重要优先</option>
+              <option value="recent">最近更新</option>
+              <option value="published">报道时间从新到旧</option>
+            </>
+          )}
         </select>
       </form>
       <div className={view === "ai" ? "intelligence-grid" : "archive-stream"}>
