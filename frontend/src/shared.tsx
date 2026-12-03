@@ -430,15 +430,19 @@ export function Heading({
   title,
   desc,
   children,
+  titleInNavigation = false,
 }: {
   title: string;
   desc?: string;
   children?: ReactNode;
+  titleInNavigation?: boolean;
 }) {
   return (
-    <div className="page-head">
+    <div className={titleInNavigation ? "channel-head" : "page-head"}>
       <div>
-        <h1>{title}</h1>
+        <h1 className={titleInNavigation ? "visually-hidden" : undefined}>
+          {title}
+        </h1>
         {desc && <p>{desc}</p>}
       </div>
       {children && <div className="actions">{children}</div>}

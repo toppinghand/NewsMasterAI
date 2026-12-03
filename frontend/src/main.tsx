@@ -60,6 +60,10 @@ function Shell() {
     searchField = useRef<HTMLInputElement>(null);
   const family = "/" + (path.split("/")[1] || ""),
     active = family === "/event" ? "/events" : family,
+    mobileSection =
+      active === "/ai" || active === "/digests"
+        ? undefined
+        : primary.find(([v]) => v === active)?.[1],
     adminActive = administration.some(([v]) => v === active);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -264,10 +268,17 @@ function Shell() {
         )}
         <div className="navbar">
           <div className="shell nav-inner">
-            <div className="mobile-nav">
+            <div className="mobile-nav" role="navigation" aria-label="新闻栏目">
               <details className="mobile-sections" ref={sections}>
-                <summary>
-                  新闻栏目 <ChevronDown size={13} />
+                <summary
+                  className={mobileSection ? "current" : undefined}
+                  aria-label={
+                    mobileSection
+                      ? "切换新闻栏目，当前为" + mobileSection
+                      : "新闻栏目"
+                  }
+                >
+                  {mobileSection || "新闻栏目"} <ChevronDown size={13} />
                 </summary>
                 <div className="menu">
                   {primary.map(([v, t]) => (

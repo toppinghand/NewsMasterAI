@@ -2,13 +2,12 @@ import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { HistoryPanel } from "./modelProgram";
 import { EditorialTools } from "./editorial";
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Bookmark,
   BookOpen,
-  ChevronRight,
   FileText,
-  Globe2,
   Search,
   ThumbsDown,
   ThumbsUp,
@@ -108,11 +107,12 @@ export function Home({ setup }: { setup?: ReactNode }) {
   return (
     <>
       <Heading
+        titleInNavigation
         title="全球要闻"
         desc={
           dash.data?.last_collect
             ? "最近采集 " + stamp(dash.data.last_collect) + "（北京时间）"
-            : "新闻总览与重要事件"
+            : undefined
         }
       >
         <a className="button" href="#/digests">
@@ -159,7 +159,7 @@ export function Home({ setup }: { setup?: ReactNode }) {
               </div>
               <figure className="atlas">
                 <img src="/atlas.jpg" alt="原创版画风格的地球栏目插画" />
-                <figcaption>全球要闻 · 栏目插画</figcaption>
+                <figcaption>栏目插画</figcaption>
               </figure>
             </div>
           ) : selection ? (
@@ -332,11 +332,16 @@ export function Listing({
     ai: "模型发布、产品价格与研究进展，按消息来源查阅。",
     channels: "按主题查阅已采集的全球报道。",
     library: "检索新闻全文，回看收藏、标签和阅读记录。",
-    events: "按最近更新排列，打开事件可查看来源与进展时间线。",
+    events:
+      (sort === "published"
+        ? "按报道时间从新到旧排列"
+        : sort === "score"
+          ? "按重要性排列"
+          : "按最近更新排列") + "，打开事件可查看来源与进展时间线。",
   }[view];
   return (
     <>
-      <Heading title={title} desc={desc}>
+      <Heading titleInNavigation title={title} desc={desc}>
         {q && (
           <a
             className="button"
@@ -746,10 +751,8 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
   return (
     <article className="detail">
       <a className="crumb" href="#/events">
-        <Globe2 size={14} />
-        事件追踪
-        <ChevronRight size={13} />
-        事件详情
+        <ArrowLeft size={14} />
+        返回事件列表
       </a>
       <Meta e={e} />
       <h1>{a?.result?.title_zh || e.title_zh || e.title}</h1>
@@ -1158,6 +1161,7 @@ export function Digests({ selected }: { selected: number }) {
   return (
     <>
       <Heading
+        titleInNavigation
         title="每日简报"
         desc="北京时间 08:00 早报、19:30 晚报，每周日 10:00 周报。"
       />

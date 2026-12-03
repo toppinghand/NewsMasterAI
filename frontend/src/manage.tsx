@@ -244,7 +244,11 @@ export function Tracking({ keyword }: { keyword: string }) {
   }
   return (
     <>
-      <Heading title="自定义追踪" desc="按关键词、来源和重要性跟进关心的话题。">
+      <Heading
+        titleInNavigation
+        title="自定义追踪"
+        desc="按关键词、来源和重要性跟进关心的话题。"
+      >
         <button
           className="primary"
           onClick={() => {
