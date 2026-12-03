@@ -9,7 +9,7 @@ from fastapi import HTTPException
 import httpx
 import pytest
 
-from backend.app import db, intelligence as api, workspace
+from backend.app import db, first_run, intelligence as api, workspace
 from backend.app import intelligence_ai as ai, intelligence_notifications as push
 from backend.app import intelligence_store as ledger, intelligence_transport as transport
 
@@ -293,6 +293,10 @@ def test_rate_limit_returns_to_task_queue(isolated, monkeypatch):
         "wrong_type",
         "invalid_json",
         "output_limit",
+        "private_quote",
+        "missing_id_field",
+        "duplicate_id",
+        "missing_quote",
     ],
 )
 def test_invalid_outputs_are_billed_and_unpublished(isolated, monkeypatch, mode):
@@ -302,6 +306,14 @@ def test_invalid_outputs_are_billed_and_unpublished(isolated, monkeypatch, mode)
         result["claims"][0]["source_ids"] = [11]
     if mode == "bad_quote":
         result["claims"][0]["evidence"] = ["unrelated words"]
+    if mode == "private_quote":
+        result["claims"][0]["evidence"] = ["private test-only-device value"]
+    if mode == "missing_id_field":
+        del result["claims"][0]["source_ids"]
+    if mode == "duplicate_id":
+        result["claims"][0]["source_ids"] = [10, 10]
+    if mode == "missing_quote":
+        result["claims"][0]["evidence"] = []
     if mode == "injected_url":
         result["claims"][0]["text"] = "浏览 https://not-offered.example/"
     if mode == "bad_schema":
@@ -328,6 +340,25 @@ def test_invalid_outputs_are_billed_and_unpublished(isolated, monkeypatch, mode)
         assert attempt["error"] == "模型达到单次输出长度上限，未完成译文"
     if mode == "bad_quote":
         assert attempt["error"] == "引文无法在来源中定位"
+    failure = first_run.analysis_status(1)["validation_failure"]
+    issue = failure["issue"]
+    assert failure["reason"] == attempt["error"] and issue["reason"]
+    assert issue["path"] == {
+        "unknown_id": "claims[0].source_ids[0]", "bad_quote": "claims[0].evidence[0]",
+        "private_quote": "claims[0].evidence[0]", "missing_id_field": "claims[0].source_ids",
+        "duplicate_id": "claims[0].source_ids[1]", "missing_quote": "claims[0].evidence",
+        "injected_url": "claims[0].text", "bad_schema": "result", "missing_claim": "claims",
+        "not_chinese": "summary_zh", "wrong_type": "importance", "invalid_json": "result",
+        "output_limit": "response.incomplete_details.reason",
+    }[mode]
+    if mode == "unknown_id":
+        assert issue["reported_id"] == 11 and issue["allowed_ids"] == [10]
+    if mode == "bad_quote":
+        assert (issue["source_id"], issue["quote"], issue["source_title"], issue["source_excerpt"]) == (
+            10, "unrelated words", "A test announcement", "Fixture report only"
+        )
+    if mode == "private_quote":
+        assert "已隐藏" in issue["quote"] and "test-only-device" not in json.dumps(failure)
     assert api.event_analyses(1)["items"] == []
     assert api.get_budget()["spent_usd"] == 0.00057
 

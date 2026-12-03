@@ -673,6 +673,95 @@ interface AnalysisStatus {
   detail: string;
   revision: number;
   analysis_id: number | null;
+  failed_usage_id?: number;
+  validation_failure?: ValidationFailure | null;
+}
+interface ValidationFailure {
+  usage_id: number;
+  reason: string;
+  issue: {
+    path: string;
+    reason: string;
+    source_id?: number;
+    reported_id?: number;
+    allowed_ids?: number[];
+    extra_field?: string;
+    quote?: string;
+    source_title?: string;
+    source_excerpt?: string;
+  } | null;
+}
+
+function FailureDetail({
+  failure,
+  current,
+}: {
+  failure: ValidationFailure;
+  current: boolean;
+}) {
+  const issue = failure.issue;
+  const position = issue?.path.match(
+    /^claims\[(\d+)\](?:\.(?:source_ids|evidence)\[(\d+)\])?/,
+  );
+  const body = issue ? (
+    <div className="form-content">
+      <p>
+        {position && (
+          <>
+            第 {Number(position[1]) + 1} 条说法
+            {position[2] !== undefined && (
+              <> · 第 {Number(position[2]) + 1} 条引用</>
+            )}{" "}
+            ·{" "}
+          </>
+        )}
+        字段 <code>{issue.path}</code>
+      </p>
+      <p>{issue.reason}</p>
+      {issue.extra_field && (
+        <p>
+          额外字段 <code>{issue.extra_field}</code>
+        </p>
+      )}
+      {issue.reported_id !== undefined && (
+        <p>模型返回的来源编号 {issue.reported_id}</p>
+      )}
+      {issue.allowed_ids && (
+        <p>本次提供的来源编号 {issue.allowed_ids.join("、")}</p>
+      )}
+      {issue.source_id !== undefined && <p>引用的来源编号 {issue.source_id}</p>}
+      {issue.quote && (
+        <>
+          <strong>模型引用的文字</strong>
+          <blockquote>{issue.quote}</blockquote>
+        </>
+      )}
+      {issue.source_title && (
+        <>
+          <strong>送给模型的来源标题</strong>
+          <p>{issue.source_title}</p>
+        </>
+      )}
+      {issue.source_excerpt !== undefined && (
+        <>
+          <strong>送给模型的来源摘录</strong>
+          <p>{issue.source_excerpt || "来源仅提供标题。"}</p>
+        </>
+      )}
+    </div>
+  ) : (
+    <p className="hint">旧记录仅保留失败类别，未记录具体字段或引文。</p>
+  );
+  return current ? (
+    body
+  ) : (
+    <details className="panel">
+      <summary>
+        上次校验失败 · 请求 {failure.usage_id} · {failure.reason}
+      </summary>
+      {body}
+    </details>
+  );
 }
 const statusRefreshDelay = (status?: AnalysisStatus) =>
   status?.analysis_id ? 30_000 : 4_000;
@@ -918,6 +1007,15 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
             )}
             <Section title="分析与核实">
               {status.data && <p className="hint">{status.data.detail}</p>}
+              {status.data?.validation_failure && (
+                <FailureDetail
+                  failure={status.data.validation_failure}
+                  current={
+                    status.data.failed_usage_id ===
+                    status.data.validation_failure.usage_id
+                  }
+                />
+              )}
               {analysis.error ? (
                 <State error={analysis.error} retry={analysis.refresh} />
               ) : !analysis.data ? (

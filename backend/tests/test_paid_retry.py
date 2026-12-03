@@ -55,12 +55,46 @@ def test_manual_confirmation_preserves_both_charges(isolated, monkeypatch):
     assert fixtures.run(batches.process(1, batch["id"], 1))["status"] == "success"
     assert fixtures.run(batches.process(1, batch["id"], 1))["status"] == "already_processed"
     assert sent == [[10]]
+    assert first_run.analysis_status(1)["validation_failure"] == {
+        "usage_id": prior, "reason": "未知或无效来源", "issue": None,
+    }
     assert "已有分析结果" in batches.preview(choice)["exclusions"][0]["reason"]
     with db.read() as conn:
         original, retry = db.rows(conn, "SELECT * FROM api_usage ORDER BY id")
         assert (original["id"], original["status"], original["actual_micros"]) == (prior, "invalid", 9432)
         assert original["work_key"] == retry["work_key"] and retry["actual_micros"] > 0
         assert retry["batch_id"] == batch["id"]
+
+
+@pytest.mark.parametrize("original_by_budget,enabled,expected", [
+    (True, True, "success"), (False, True, "daily_limit"), (True, False, "daily_limit")
+])
+def test_confirmed_tier_one_retry_honors_original_budget_mode(isolated, monkeypatch, original_by_budget, enabled, expected):
+    tiers = fixtures.configure(monkeypatch, tier_ids=(1,))
+    tiers[0]["daily_limit"] = 1
+    api.put_models({"tiers": tiers, "tier1_budget_only": enabled})
+    prior = record()
+    with db.write() as conn:
+        conn.exec_driver_sql("UPDATE events SET score=65 WHERE id=1")
+        conn.exec_driver_sql("UPDATE api_usage SET tier=1,model='fixture-1',budget_only=? WHERE id=?",
+                             (int(original_by_budget), prior))
+    choice = batches.Selection(event_ids=[1], max_usd=0.25)
+    view = batches.preview(choice)
+    batch = batches.create(choice.model_copy(update={
+        "preview_token": view["preview_token"], "confirmed_retry_usage_id": prior,
+    }))
+    calls = []
+
+    async def response(*args):
+        calls.append(1)
+        return fixtures.model_response()
+
+    monkeypatch.setattr(transport, "send_http", response)
+    assert fixtures.run(batches.process(1, batch["id"], 1))["status"] == expected
+    assert len(calls) == (1 if expected == "success" else 0)
+    if expected == "success":
+        with db.read() as conn:
+            assert tuple(conn.exec_driver_sql("SELECT job_kind,budget_only FROM api_usage WHERE batch_id=?", (batch["id"],)).one()) == ("history", 1)
 
 
 @pytest.mark.parametrize(

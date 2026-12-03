@@ -100,6 +100,11 @@ def analysis_status(event_id: int):
         if not event:
             raise HTTPException(404, "事件不存在")
         rev = event["revision"]
+        key = f"event:{event_id}:{rev}"
+        invalid = db.one(
+            c, """SELECT id,error,validation_json FROM api_usage WHERE work_key=? AND status='invalid'
+                  ORDER BY id DESC LIMIT 1""", (key,),
+        )
         analyzed = db.one(
             c,
             "SELECT id,model,provenance FROM ai_analyses WHERE event_id=? AND revision=? ORDER BY id DESC LIMIT 1",
@@ -110,6 +115,11 @@ def analysis_status(event_id: int):
             return {
                 "state": state, "label": label, "detail": detail,
                 "revision": rev, "analysis_id": analyzed["id"] if analyzed else None,
+                "validation_failure": {
+                    "usage_id": invalid["id"],
+                    "reason": invalid["error"] or "模型结果未通过校验",
+                    "issue": json.loads(invalid["validation_json"]) if invalid["validation_json"] else None,
+                } if invalid else None,
             }
 
         if analyzed:
@@ -132,7 +142,7 @@ def analysis_status(event_id: int):
         usage = db.one(
             c,
             "SELECT id,status,error,actual_micros FROM api_usage WHERE work_key=? ORDER BY id DESC LIMIT 1",
-            (f"event:{event_id}:{rev}",),
+            (key,),
         )
         if usage and usage["status"] in (
             "invalid",
@@ -150,7 +160,7 @@ def analysis_status(event_id: int):
                 detail = f"请求 {usage['id']} · {reason}。"
                 if (usage["actual_micros"] or 0) > 0:
                     detail += "展开「按需分析此事件」可核对费用并手动重试。"
-                return _result("failed", "AI 分析失败", detail)
+                return {**_result("failed", "AI 分析失败", detail), "failed_usage_id": usage["id"]}
             return _result(
                 "failed",
                 "AI 分析失败",

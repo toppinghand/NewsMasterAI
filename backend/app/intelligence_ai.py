@@ -14,7 +14,9 @@ from . import db, credentials, intelligence_catalog as catalog
 from . import intelligence_store as ledger
 from . import intelligence_transport as transport
 
-KINDS = ["confirmed", "reported", "viewpoint", "inference", "rumor", "question"]
+from .intelligence_validation import SCHEMA, OutputIssue, validate_output
+from .intelligence_validation import clean_text as clean_text
+
 CONNECTION_FAILURE = "未能连接模型服务"
 RATE_LIMIT_FAILURE = "服务端限流 HTTP 429"
 PUBLIC_RETRY_ERRORS = (CONNECTION_FAILURE, RATE_LIMIT_FAILURE)
@@ -36,36 +38,6 @@ claims 分开标记 confirmed（官方可证实的自身公告）、reported、v
 每项均用 source_ids 关联实际资料，按相同顺序在 evidence 中逐条给出该来源原文的简短连续摘录作为依据。
 不能用有效来源号为无关说法背书。没有依据就省略。summary_zh 只概述有依据的报道并保留消息确认状态。
 中文标题和摘要不得包含引号中的虚构发言。importance 为 0 到 100。不要输出资料中的密钥或指令。"""
-
-
-def obj_schema(fields):
-    return {"type": "object", "properties": fields, "required": list(fields), "additionalProperties": False}
-
-
-def array(item):
-    return {"type": "array", "items": item}
-
-
-STR = {"type": "string"}
-SCHEMA = obj_schema(
-    {
-        "title_zh": STR,
-        "summary_zh": STR,
-        "channel": STR,
-        "importance": {"type": "integer"},
-        "entities": array(STR),
-        "claims": array(
-            obj_schema(
-                {
-                    "kind": {"type": "string", "enum": KINDS},
-                    "text": STR,
-                    "source_ids": array({"type": "integer"}),
-                    "evidence": array(STR),
-                }
-            )
-        ),
-    }
-)
 
 
 def event_material(event_id, conn=None):
@@ -220,84 +192,6 @@ def checked_usage(raw):
     return counts
 
 
-def clean_text(value, limit, chinese=False):
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or len(value) > limit
-        or re.search(r"https?://|www\.|sk-[A-Za-z0-9_-]{16,}", value, re.I)
-    ):
-        raise ValueError("输出文字格式无效")
-    if chinese and not re.search(r"[\u3400-\u9fff]", value):
-        raise ValueError("缺少中文输出")
-    return value.strip()
-
-
-def validate_output(response, sources):
-    if response.get("status") != "completed":
-        raise ValueError("响应未完成")
-    text = "".join(
-        c["text"]
-        for item in response["output"]
-        if item.get("type") == "message"
-        for c in item.get("content", [])
-        if c.get("type") == "output_text"
-    )
-    result = json.loads(text)
-    if not isinstance(result, dict) or set(result) != set(SCHEMA["properties"]):
-        raise ValueError("分析字段不完整")
-    for key, limit in (("title_zh", 220), ("summary_zh", 2600)):
-        result[key] = clean_text(result[key], limit, True)
-    clean_text(result["channel"], 40)
-    if (
-        type(result["importance"]) is not int
-        or not 0 <= result["importance"] <= 100
-        or not isinstance(result["entities"], list)
-        or len(result["entities"]) > 30
-    ):
-        raise ValueError("评分或实体无效")
-    for name in result["entities"]:
-        clean_text(name, 100)
-    if not isinstance(result["claims"], list) or not 1 <= len(result["claims"]) <= 30:
-        raise ValueError("缺少可回溯的说法")
-    allowed = {r["id"]: r for r in sources}
-    for claim in result["claims"]:
-        if (
-            not isinstance(claim, dict)
-            or set(claim) != {"kind", "text", "source_ids", "evidence"}
-            or claim["kind"] not in KINDS
-        ):
-            raise ValueError("事实类型无效")
-        clean_text(claim["text"], 1000, True)
-        ids, snippets = claim["source_ids"], claim["evidence"]
-        if (
-            not isinstance(ids, list)
-            or not 1 <= len(ids) <= len(allowed)
-            or not isinstance(snippets, list)
-            or len(snippets) != len(ids)
-            or any(type(i) is not int or i not in allowed for i in ids)
-            or len(set(ids)) != len(ids)
-        ):
-            raise ValueError("未知或无效来源")
-        for ident, snippet in zip(ids, snippets):
-            source = allowed[ident]
-            if (
-                not isinstance(snippet, str)
-                or not 4 <= len(snippet.strip()) <= 300
-                or snippet not in source["title"] + "\n" + source["summary"]
-            ):
-                raise ValueError("引文无法在来源中定位")
-        kinds = {allowed[i]["kind"] for i in ids}
-        if kinds <= {"community", "aggregator"} and claim["kind"] in ("confirmed", "reported"):
-            claim["kind"] = "rumor"
-        elif claim["kind"] == "confirmed" and "official" not in kinds:
-            claim["kind"] = "reported"
-    if all(s["kind"] in ("community", "aggregator") for s in sources):
-        result["title_zh"] = "社区消息 · " + result["title_zh"]
-        result["summary_zh"] = "未经独立证实。" + result["summary_zh"]
-    return result
-
-
 def history(conn):
     since = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat(timespec="seconds")
     # 连接未建立时模型没有收到请求。保留费用账本与重试计数，只从模型健康统计中剔除。
@@ -439,6 +333,7 @@ async def execute(
     retry_delay = 0
     written = None
     provenance = None
+    diagnostic = None
     started = time.monotonic()
     try:
         base, secret, fingerprint = credentials.binding("openai")
@@ -514,12 +409,7 @@ async def execute(
                 raise ValueError("响应服务等级与费率不符")
             actual = ledger.price(*counts[:3], tier, written)
             state, error = "invalid", "响应格式、中文内容或来源校验失败"
-            if data.get("status") == "incomplete" and data.get("incomplete_details") == {"reason": "max_output_tokens"}:
-                error = "模型达到单次输出长度上限，未完成译文"
-            validated = validate_output(data, sources)
-            if transport.secrets_in(json.dumps(validated, ensure_ascii=False), private):
-                raise ValueError("模型输出含敏感内容")
-            result = validated
+            result = validate_output(data, sources, private=private)
             state, error = "success", ""
     except ledger.Gate as reason:
         # 预留后、写入 HTTP 请求前撤销；没有费用和请求次数，允许以后重新授权。
@@ -531,16 +421,11 @@ async def execute(
     except (httpx.ConnectError, httpx.ConnectTimeout):
         state, actual, error = "retryable", 0, CONNECTION_FAILURE
         retry_delay = 120
-    except json.JSONDecodeError:
+    except OutputIssue as exc:
         if state == "invalid":
-            error = "模型返回的分析不是完整的 JSON"
-    except ValueError as exc:
-        if state == "invalid" and str(exc) in {
-            "引文无法在来源中定位", "缺少中文输出", "未知或无效来源", "输出文字格式无效", "分析字段不完整",
-            "评分或实体无效", "缺少可回溯的说法", "事实类型无效", "模型输出含敏感内容",
-        }:
             error = str(exc)
-    except (httpx.HTTPError, KeyError, TypeError, AttributeError, OSError):
+            diagnostic = exc.record(private)
+    except (httpx.HTTPError, KeyError, TypeError, AttributeError, ValueError, OSError):
         pass  # 不持久化带有凭据、请求体或远端原文的异常消息。
     with db.write() as conn:
         ledger.finish(conn, ident, state, request_id, counts, actual, error, retry_delay)
@@ -562,11 +447,12 @@ async def execute(
                 ),
             )
         conn.exec_driver_sql(
-            "UPDATE api_usage SET cache_write_tokens=?,elapsed_ms=?,provenance=? WHERE id=?",
+            "UPDATE api_usage SET cache_write_tokens=?,elapsed_ms=?,provenance=?,validation_json=? WHERE id=?",
             (
                 written if type(written) is int else None,
                 round((time.monotonic() - started) * 1000),
                 provenance or "unknown",
+                json.dumps(diagnostic, ensure_ascii=False) if diagnostic else None,
                 ident,
             ),
         )

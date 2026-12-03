@@ -160,6 +160,8 @@ def init():
             conn.exec_driver_sql("ALTER TABLE analysis_batches ADD COLUMN retry_usage_id INTEGER")
         if "budget_only" not in columns:
             conn.exec_driver_sql("ALTER TABLE api_usage ADD COLUMN budget_only INTEGER NOT NULL DEFAULT 0")
+        if "validation_json" not in columns:
+            conn.exec_driver_sql("ALTER TABLE api_usage ADD COLUMN validation_json TEXT")
         if "retry_at" not in columns:
             conn.exec_driver_sql("ALTER TABLE api_usage ADD COLUMN retry_at TEXT")
         for field in ("batch_id", "cache_write_tokens", "elapsed_ms"):
@@ -487,7 +489,7 @@ class Gate(Exception):
 
 
 def work_attempts(conn, key):
-    return db.rows(conn, """SELECT id,status,model,error,actual_micros,finished_at
+    return db.rows(conn, """SELECT id,status,model,error,actual_micros,finished_at,tier,budget_only
         FROM api_usage WHERE work_key=? ORDER BY id""", (key,))
 
 
@@ -636,10 +638,12 @@ def reserve(
         "SELECT retry_usage_id FROM analysis_batches WHERE id=?", (batch_id,)
     ).scalar() if job_kind == "history" else None
     attempts = work_attempts(conn, work_key)
+    retry_by_budget = False
     if retry_id:
         prior = charged_failure(attempts)
         if not prior or prior["id"] != retry_id:
             raise Gate("already_processed")
+        retry_by_budget = prior["tier"] == 1 and bool(prior["budget_only"]) and current["enabled"]
         # 新授权仅跨过明确确认的那次结算，之后的尝试继续遵守原有防重与重试规则。
         attempts = [row for row in attempts if row["id"] > prior["id"]]
     if any(a["status"] not in ("retryable", "incompatible") for a in attempts):
@@ -670,7 +674,7 @@ def reserve(
         batch = authorized_batch(conn, batch_id, current, work_key, event_id, recovery=tier1_only)
         if batch_cost(conn, batch_id) + estimated > batch["max_micros"]:
             raise Gate("batch_budget")
-    budget_only = current["tier1_budget_only"] and tier == 1 and job_kind == "event"
+    budget_only = current["tier1_budget_only"] and tier == 1 and (job_kind == "event" or retry_by_budget)
     if not budget_only:
         limit = tier_settings["daily_limit"]
         if job_kind == "digest" and tier == 3:
