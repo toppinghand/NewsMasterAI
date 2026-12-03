@@ -1,6 +1,77 @@
 import { api, money, Section, stamp, useCommand, useData } from "./shared";
 import type { Budget, ModelConfig } from "./paid";
 
+export const pacingLabels = {
+  even: "按剩余天数均分",
+  news_volume: "按新闻量分配",
+};
+export type DailyPacing = keyof typeof pacingLabels;
+
+export function BudgetPacing({ d }: { d: Budget }) {
+  const mode = d.settings.daily_pacing ?? "even";
+  const p = d.pacing?.mode === mode ? d.pacing : undefined;
+  let result = "";
+  if (mode === "news_volume") {
+    if (!p) result = "本次测算数据尚未读取";
+    else if (p.applied) result = "已按新闻量调整";
+    else if (p.today_events == null)
+      result = "尚无可比较的完整时段，今天按剩余天数均分";
+    else if (!p.baseline_days) result = "历史样本不足，今天按剩余天数均分";
+    else result = "历史同时段收录量不足，今天按剩余天数均分";
+  }
+  return (
+    <div className="budget-pacing" role="group" aria-label="常规日预算分配">
+      <p className="hint">
+        <strong>常规日预算 · {pacingLabels[mode]}</strong>
+        {result && " · " + result}
+      </p>
+      {mode === "news_volume" && p && (
+        <>
+          <dl className="inline-kv">
+            <div>
+              <dt>今日同时段收录事件</dt>
+              <dd>
+                {p.today_events == null ? "尚未测算" : p.today_events + " 个"}
+              </dd>
+            </div>
+            <div>
+              <dt>历史同时段中位数</dt>
+              <dd>
+                {p.typical_events == null
+                  ? "尚无样本"
+                  : p.typical_events.toLocaleString("zh-CN", {
+                      maximumFractionDigits: 2,
+                    }) + " 个"}
+              </dd>
+            </div>
+            <div>
+              <dt>历史样本日</dt>
+              <dd>{p.baseline_days} 天</dd>
+            </div>
+            <div>
+              <dt>今日分配系数</dt>
+              <dd>
+                {p.multiplier.toLocaleString("zh-CN", {
+                  maximumFractionDigits: 3,
+                })}{" "}
+                倍
+              </dd>
+            </div>
+          </dl>
+          <p className="hint">
+            截至北京时间最近一个整点，比较今日与近七天同时段收录的事件数。每个事件只计一次，首个收录日和同段无收录的日期跳过。今天占{" "}
+            {p.multiplier.toLocaleString("zh-CN", { maximumFractionDigits: 3 })}{" "}
+            份，此后每天占 1 份。
+            {p.applied &&
+              p.baseline_days < 3 &&
+              "样本不足三天，系数向 1 收敛。"}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
 const levels: Record<string, string> = {
   paused: "暂停收费",
   economy: "节省运行",

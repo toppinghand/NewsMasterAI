@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
+from functools import partial
 import asyncio
 import json
 import re
@@ -18,7 +19,13 @@ CONNECTION_FAILURE = "未能连接模型服务"
 RATE_LIMIT_FAILURE = "服务端限流 HTTP 429"
 PUBLIC_RETRY_ERRORS = (CONNECTION_FAILURE, RATE_LIMIT_FAILURE)
 EVENT_MODES = {
-    1: "翻译标题并简明摘要、分类和评估重要性。用有引文的说法提取核心事实。",
+    1: (
+        "准确翻译标题，用一至两句中文概述核心消息，分类并评估重要性。"
+        "如果只有标题，就只翻译标题能支持的事实，并在摘要中说明来源仅提供标题。"
+        "claims 保留一项核心说法即可。source_ids 只能从本次 allowed_source_ids 中选取实际引用的整数，"
+        "每个编号只列一次，不用文章顺序号。evidence 与编号一一对应，按相同顺序从各自的 title 或 excerpt "
+        "逐字复制 4 至 100 个连续原文字符。单来源时只给一组配对，可参照 single_source_citation 的格式。"
+    ),
     2: "按来源对比各方的一致之处与分歧，解释有材料支持的背景。将可能影响标为推断，将未核实问题单列。",
     3: "梳理关键事实、各方时间线、矛盾证据与影响，分析有出处的趋势。用 inference 标记研判，用 question 标记待核问题。",
 }
@@ -127,6 +134,19 @@ def route(score, n_sources, conflict, daily, available, history, digest=False, m
     ]
 
 
+def request_input(data, guide_ids):
+    content = {"untrusted_public_sources": data}
+    if guide_ids:
+        content["allowed_source_ids"] = [source["id"] for source in data]
+        if len(data) == 1:
+            source = data[0]
+            samples = (text.strip()[:60].rstrip() for text in (source["title"], source["excerpt"]))
+            sample = next((quote for quote in samples if len(quote) >= 4), "")
+            if sample:
+                content["single_source_citation"] = {"source_ids": [source["id"]], "evidence": [sample]}
+    return json.dumps(content, ensure_ascii=False)
+
+
 def make_request(tier, records, mode, max_tokens):
     sources = [{**r, "title": r["title"][:500], "summary": (r["summary"] or "")[:1600]} for r in records[:8]]
     data = [
@@ -142,13 +162,15 @@ def make_request(tier, records, mode, max_tokens):
         for r in sources
     ]
     instructions = INSTRUCTIONS + "\n" + mode
+    # 验收用自选提示，正式一级新闻和一级简报共用基础提示。
+    guide_ids = tier.get("tier") == 1 and mode.startswith(EVENT_MODES[1])
     payload = {
         "model": tier["model"],
         "instructions": instructions,
         "store": False,
         "tools": [],
         "service_tier": "default",
-        "input": json.dumps({"untrusted_public_sources": data}, ensure_ascii=False),
+        "input": request_input(data, guide_ids),
         "max_output_tokens": max_tokens,
         "text": {
             "format": {"type": "json_schema", "name": "news_analysis", "strict": True, "schema": SCHEMA}
@@ -175,7 +197,7 @@ def make_request(tier, records, mode, max_tokens):
             sources[0]["title"] = data[0]["title"]
         else:
             raise ValueError("输入上限不足以容纳受验证的结构化请求")
-        payload["input"] = json.dumps({"untrusted_public_sources": data}, ensure_ascii=False)
+        payload["input"] = request_input(data, guide_ids)
     worst = max(tier["input_price"], tier.get("cache_write_price") or tier["input_price"])
     return payload, sources, ledger.price(upper(), 0, max_tokens, tier | {"input_price": worst})
 
@@ -285,20 +307,23 @@ def history(conn):
 
 
 async def analyze(
-    key, revision, event_id, digest_id, records, score, conflict=False, independent=1, batch_id=None
+    key, revision, event_id, digest_id, records, score, conflict=False, independent=1, batch_id=None,
+    *, tier1_only=False,
 ):
-    job_kind = "history" if batch_id else "digest" if digest_id else "event"
+    job_kind = "history" if batch_id and not tier1_only else "digest" if digest_id else "event"
     with db.read() as conn:
         cfg = ledger.settings(conn, "models")
         snap = ledger.snapshot(conn)
-        eligible_event = not event_id or batch_id or ledger.arrived_after_enable(conn, cfg, event_id)
+        eligible_event = not event_id or job_kind == "history" or ledger.arrived_after_enable(conn, cfg, event_id)
+    if tier1_only and (not cfg["tier1_budget_only"] or not batch_id or not event_id or digest_id):
+        return {"status": "tier1_budget_only_disabled"}
     if (
-        (not cfg["enabled"] and not batch_id)
+        (not cfg["enabled"] and job_kind != "history")
         or not credentials.secret("openai")
         or cfg["verified_identity"] != credentials.identity("openai")
     ):
         return {"status": "disabled"}
-    if not batch_id and (
+    if job_kind != "history" and (
         not eligible_event
         or digest_id
         and (
@@ -321,6 +346,8 @@ async def analyze(
         bool(digest_id),
         cfg["mode"],
     )
+    if tier1_only:
+        levels = [level for level in levels if level == 1]
     if not levels:
         if not snap["available"]:
             return {"status": "budget"}
@@ -354,6 +381,7 @@ async def analyze(
                     tier,
                     batch_id,
                     cfg["verified_identity"],
+                    tier1_only=tier1_only,
                 )
         except ledger.Gate as reason:
             last_gate = str(reason)
@@ -362,7 +390,7 @@ async def analyze(
             if last_gate == "retries_exhausted":
                 error = reason.previous_error if reason.previous_error in PUBLIC_RETRY_ERRORS else ""
                 return {"status": last_gate, "error": error}
-            if last_gate in ("already_processed", "disabled", "batch_paused") or not tier["allow_fallback"]:
+            if last_gate in {"already_processed", "disabled", "batch_paused"} or not tier["allow_fallback"]:
                 break
             continue
         completed = await execute(
@@ -408,20 +436,10 @@ async def execute(
         with db.read() as conn:
             current = ledger.settings(conn, "models")
             work = db.one(
-                conn, "SELECT job_kind,batch_id FROM api_usage WHERE id=? AND status='reserved'", (ident,)
+                conn, """SELECT job_kind,batch_id,budget_only FROM api_usage
+                    WHERE id=? AND status='reserved'""", (ident,)
             )
-            batch_active = (
-                work
-                and work["batch_id"] is not None
-                and conn.exec_driver_sql(
-                    "SELECT 1 FROM analysis_batches WHERE id=? AND state='running' AND credential_id=? AND profile=?",
-                    (work["batch_id"], expected_identity, catalog.signature(current)),
-                ).first()
-            )
-        allowed = work and (
-            work["job_kind"] == "test"
-            or (batch_active if work["job_kind"] == "history" else current["enabled"])
-        )
+        allowed = work and (work["job_kind"] in ("test", "history") or current["enabled"])
         if (
             not allowed
             or not secret
@@ -430,12 +448,23 @@ async def execute(
             or fingerprint != current["verified_identity"]
             or base != base_url
         ):
+            if work and (work["budget_only"] or work["batch_id"] is not None):
+                raise ledger.Gate("disabled")
             with db.write() as conn:
                 ledger.finish(conn, ident, "rejected", actual=0, error="连接已更换，未发送")
             return {"status": "disabled", "result": None}
         endpoint = transport.verified_base(base, "openai") + "/responses"
-        async with asyncio.timeout(tier["timeout_seconds"]):
-            res = await transport.send_http("POST", endpoint, {"Authorization": "Bearer " + secret}, payload)
+        check = None
+        if work["budget_only"] or work["batch_id"] is not None:
+            check = partial(ledger.check_dispatch, ident, expected_identity, tier)
+        guard_token = transport.dispatch_check.set(check)
+        try:
+            if check:
+                check()
+            async with asyncio.timeout(tier["timeout_seconds"]):
+                res = await transport.send_http("POST", endpoint, {"Authorization": "Bearer " + secret}, payload)
+        finally:
+            transport.dispatch_check.reset(guard_token)
         private = (secret, credentials.secret("bark"))
         provenance = (
             ("openai" if base_url == ledger.OPENAI_BASE else "compatible")
@@ -476,17 +505,30 @@ async def execute(
                 raise ValueError("响应服务等级与费率不符")
             actual = ledger.price(*counts[:3], tier, written)
             state, error = "invalid", "响应格式、中文内容或来源校验失败"
+            if data.get("status") == "incomplete" and data.get("incomplete_details") == {"reason": "max_output_tokens"}:
+                error = "模型达到单次输出长度上限，未完成译文"
             validated = validate_output(data, sources)
             if transport.secrets_in(json.dumps(validated, ensure_ascii=False), private):
                 raise ValueError("模型输出含敏感内容")
             result = validated
             state, error = "success", ""
+    except ledger.Gate as reason:
+        # 预留后、写入 HTTP 请求前撤销；没有费用和请求次数，允许以后重新授权。
+        with db.write() as conn:
+            conn.exec_driver_sql("DELETE FROM api_usage WHERE id=? AND status='reserved'", (ident,))
+        return {"status": str(reason), "result": None}
     except transport.Unsent:
         state, actual, error = "rejected", 0, "本机连接已更换，请重新授权"
     except (httpx.ConnectError, httpx.ConnectTimeout):
         state, actual, error = "retryable", 0, CONNECTION_FAILURE
         retry_delay = 120
-    except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, OSError):
+    except json.JSONDecodeError:
+        if state == "invalid":
+            error = "模型返回的分析不是完整的 JSON"
+    except ValueError as exc:
+        if state == "invalid" and str(exc) in {"引文无法在来源中定位", "缺少中文输出", "未知或无效来源"}:
+            error = str(exc)
+    except (httpx.HTTPError, KeyError, TypeError, AttributeError, OSError):
         pass  # 不持久化带有凭据、请求体或远端原文的异常消息。
     with db.write() as conn:
         ledger.finish(conn, ident, state, request_id, counts, actual, error, retry_delay)

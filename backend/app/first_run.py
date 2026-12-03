@@ -62,7 +62,7 @@ def update_onboarding(body: Progress):
 
 
 def note(event_id, revision, result):
-    if not result or not revision:
+    if not result or not revision or result.get("translation_recovery"):
         return
     state = result.get("status")
     if state not in BUDGET_STATES.keys() | {

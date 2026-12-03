@@ -4,7 +4,7 @@ import json
 import re
 from datetime import datetime, timedelta, timezone
 
-from . import db
+from . import db, reviewed_translation
 from .news_catalog import CATALOG, LEGACY_GITHUB_ROUTES
 from .news_disasters import incident
 from .news_language import (
@@ -60,6 +60,7 @@ DDL = [
     "CREATE INDEX IF NOT EXISTS event_channel ON events(channel,updated_at DESC)",
     "CREATE INDEX IF NOT EXISTS event_engaged ON events(channel) WHERE saved OR feedback='like'",
     "CREATE INDEX IF NOT EXISTS article_event ON articles(event_id)",
+    "CREATE INDEX IF NOT EXISTS article_collection_event ON articles(collected_at,event_id)",
     "CREATE INDEX IF NOT EXISTS article_hash ON articles(body_fp)",
     "CREATE INDEX IF NOT EXISTS article_title ON articles(title_fp)",
     "CREATE INDEX IF NOT EXISTS source_due ON sources(enabled,next_fetch)",
@@ -102,7 +103,7 @@ def _migrate_github_sources(conn):
 
 def init():
     with db.write() as conn:
-        for sql in DDL:
+        for sql in (*DDL, *reviewed_translation.DDL):
             conn.exec_driver_sql(sql)
         for sql in news_health.DDL:
             conn.exec_driver_sql(sql)

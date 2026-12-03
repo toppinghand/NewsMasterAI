@@ -292,6 +292,7 @@ def test_rate_limit_returns_to_task_queue(isolated, monkeypatch):
         "not_chinese",
         "wrong_type",
         "invalid_json",
+        "output_limit",
     ],
 )
 def test_invalid_outputs_are_billed_and_unpublished(isolated, monkeypatch, mode):
@@ -316,10 +317,17 @@ def test_invalid_outputs_are_billed_and_unpublished(isolated, monkeypatch, mode)
         raw = model_response(result).json()
         if mode == "invalid_json":
             raw["output"][0]["content"][0]["text"] = "{"
+        if mode == "output_limit":
+            raw.update(status="incomplete", incomplete_details={"reason": "max_output_tokens"})
         return httpx.Response(200, json=raw)
 
     monkeypatch.setattr(transport, "send_http", invalid)
-    assert run(api.process_event(1))["status"] == "invalid"
+    attempt = run(api.process_event(1))
+    assert attempt["status"] == "invalid"
+    if mode == "output_limit":
+        assert attempt["error"] == "模型达到单次输出长度上限，未完成译文"
+    if mode == "bad_quote":
+        assert attempt["error"] == "引文无法在来源中定位"
     assert api.event_analyses(1)["items"] == []
     assert api.get_budget()["spent_usd"] == 0.00057
 

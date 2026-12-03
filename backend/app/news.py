@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
-from . import db, news_related, news_quality, news_edits, news_health
+from . import db, news_related, news_quality, news_edits, news_health, reviewed_translation
 from .workspace import DEFAULTS, SHANGHAI
 from .news_catalog import CHANNELS
 from .news_collect import collect, due_sources as due_sources, sources
@@ -89,6 +89,9 @@ def _query(
     has_ai = table(conn, "ai_analyses") and bool(
         conn.exec_driver_sql("SELECT 1 FROM ai_analyses LIMIT 1").scalar()
     )
+    has_reviews = table(conn, "reviewed_translations") and bool(
+        conn.exec_driver_sql("SELECT 1 FROM reviewed_translations LIMIT 1").scalar()
+    )
     preferences = {}
     if table(conn, "app_settings"):
         preferences = {
@@ -152,6 +155,12 @@ def _query(
             match.append("""EXISTS(SELECT 1 FROM ai_analyses z WHERE z.event_id=e.id AND z.revision=e.revision
                AND (instr(lower(json_extract(z.result_json,'$.title_zh')),lower(?)) OR instr(lower(json_extract(z.result_json,'$.summary_zh')),lower(?))))""")
             args.extend([phrase] * 2)
+        if has_reviews:
+            no_ai = """AND NOT EXISTS(SELECT 1 FROM ai_analyses z WHERE z.event_id=r.event_id
+                    AND z.revision=r.revision)""" if has_ai else ""
+            match.append(f"""EXISTS(SELECT 1 FROM current_reviewed_translations r WHERE r.event_id=e.id {no_ai}
+                AND (instr(lower(r.title_zh),lower(?)) OR instr(lower(r.summary_zh),lower(?))))""")
+            args.extend([phrase] * 2)
         where.append("(" + " OR ".join(match) + ")")
     if event_id is None and not (q or saved or scope == "history") and preferences.get("blocked_topics"):
         where.append("""(json_extract(e.score_reasons,'$.影响范围')>=18 OR NOT EXISTS(
@@ -208,8 +217,11 @@ def _query(
       ORDER BY {order},id DESC LIMIT ? OFFSET ?""",
         (dump(weights), *args, limit, (page - 1) * limit),
     )
+    items = [serialize(r, editorial=bool(focus_window)) for r in records]
+    if has_reviews:
+        reviewed_translation.add_to_page(conn, items, has_ai=has_ai)
     return {
-        "items": [serialize(r, editorial=bool(focus_window)) for r in records],
+        "items": items,
         "total": total,
         "page": page,
         "limit": limit,

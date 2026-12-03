@@ -37,6 +37,7 @@ class Budget(ConfigModel):
     cycle_end: date
     limit_usd: float = Field(gt=0, le=1_000_000)
     regular_usd: float = Field(ge=0, le=1_000_000)
+    daily_pacing: Literal["even", "news_volume"] = "even"
     reserve_usd: float = Field(ge=0, le=1_000_000)
     buffer_usd: float = Field(ge=5, le=1_000_000)
     external_spent_usd: float = Field(ge=0, le=1_000_000)
@@ -70,6 +71,7 @@ class Tier(ConfigModel):
 
 class ModelOptions(ConfigModel):
     enabled: bool
+    tier1_budget_only: bool = Field(default=False, strict=True)
     base_url: str = Field(max_length=300)
     tiers: list[Tier]
     mode: Literal["economy", "balanced", "quality"] = "balanced"
@@ -158,6 +160,10 @@ def get_budget():
 
 def _save_budget(conn, old, changes, identity, draft=None):
     cfg = old | merge(Budget, old, changes)
+    if draft is None and changes.keys() == {"daily_pacing"}:
+        # 分配策略与账户核对独立；余额是否可用仍由快照所属凭据决定。
+        ledger.save(conn, "budget", {**old, "daily_pacing": cfg["daily_pacing"]}, changes)
+        return
     distributable = max(0, Decimal(str(cfg["limit_usd"])) - Decimal(str(cfg["buffer_usd"])))
     allocated = Decimal(str(cfg["regular_usd"])) + Decimal(str(cfg["reserve_usd"]))
     if cfg["cycle_start"] >= cfg["cycle_end"] or allocated > distributable:
@@ -309,6 +315,15 @@ def reconcile(usage_id: int, body: Reconciliation):
 
 @router.put("/models")
 def put_models(changes: dict):
+    if changes.keys() == {"tier1_budget_only"}:
+        value = changes["tier1_budget_only"]
+        if type(value) is not bool:
+            raise HTTPException(422, "一级翻译预算模式须为布尔值")
+        with db.write() as conn:
+            old = ledger.settings(conn, "models")
+            if old["tier1_budget_only"] != value:
+                ledger.save(conn, "models", {**old, "tier1_budget_only": value}, changes.keys())
+        return {**get_models(), "backfill_queued": 0}
     with db.write() as conn:
         old = ledger.settings(conn, "models")
         cfg = merge(ModelOptions, old, changes)

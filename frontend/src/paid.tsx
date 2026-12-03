@@ -1,4 +1,10 @@
-import { useCallback, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { BellRing, RefreshCw } from "lucide-react";
 import { ConnectionPanel } from "./connections";
 import {
@@ -6,7 +12,12 @@ import {
   HistoryPanel,
   RecommendationsPanel,
 } from "./modelProgram";
-import { BillingInsights } from "./billing";
+import {
+  BillingInsights,
+  BudgetPacing,
+  pacingLabels,
+  type DailyPacing,
+} from "./billing";
 import { BudgetRenewal, type Renewal } from "./renewal";
 import {
   api,
@@ -31,6 +42,7 @@ type BudgetCfg = {
   external_spent_usd: number;
   manual_remaining_usd: number | null;
   platform_spent_usd?: number | null;
+  daily_pacing?: DailyPacing;
 };
 interface Usage {
   id: number;
@@ -55,6 +67,14 @@ interface Usage {
 }
 export interface Budget {
   settings: BudgetCfg;
+  pacing?: {
+    mode: DailyPacing;
+    applied: boolean;
+    baseline_days: number;
+    today_events: number | null;
+    typical_events: number | null;
+    multiplier: number;
+  };
   spent_usd: number;
   held_usd: number;
   available_usd: number;
@@ -131,6 +151,9 @@ export function BudgetForm({
       end: cfg.cycle_end,
     })),
     [rechecked, setRechecked] = useState(false);
+  const [pacingChoice, setPacingChoice] = useState<DailyPacing | null>(null);
+  const savedPacing = cfg.daily_pacing ?? "even";
+  const editedAmounts = useRef(new Set<string>());
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const entries = new FormData(e.currentTarget),
@@ -141,6 +164,12 @@ export function BudgetForm({
       "cycle_end",
     ] as (keyof BudgetCfg)[]) {
       if (!entries.has(k)) continue;
+      if (
+        k in budgetLabels &&
+        !editedAmounts.current.has(k) &&
+        !(k === "manual_remaining_usd" && rechecked)
+      )
+        continue;
       const v = String(entries.get(k)),
         value = k.startsWith("cycle") ? v : v === "" ? null : Number(v);
       if (
@@ -149,12 +178,22 @@ export function BudgetForm({
       )
         patch[k] = value;
     }
+    if (pacingChoice !== null && pacingChoice !== savedPacing)
+      patch.daily_pacing = pacingChoice;
     await cmd.run(async () => {
-      if (Object.keys(patch).length)
-        await api("/budget", "PUT", {
+      if (Object.keys(patch).length) {
+        const saved = await api<Budget>("/budget", "PUT", {
           ...patch,
           expected_cycle: originalCycle,
         });
+        if (
+          patch.daily_pacing &&
+          saved?.settings?.daily_pacing !== patch.daily_pacing
+        )
+          throw Error("服务尚未确认日预算分配模式，请刷新后查看。");
+      }
+      setPacingChoice(null);
+      editedAmounts.current.clear();
       setRechecked(false);
       refresh();
     }, "周期预算已保存");
@@ -185,6 +224,17 @@ export function BudgetForm({
               defaultValue={cfg.cycle_end}
             />
           </label>
+          <label>
+            常规日预算分配模式
+            <select
+              name="daily_pacing"
+              value={pacingChoice ?? savedPacing}
+              onChange={(e) => setPacingChoice(e.target.value as DailyPacing)}
+            >
+              <option value="even">{pacingLabels.even}</option>
+              <option value="news_volume">{pacingLabels.news_volume}</option>
+            </select>
+          </label>
           {(
             Object.entries(budgetLabels) as [
               keyof typeof budgetLabels,
@@ -204,6 +254,7 @@ export function BudgetForm({
                 min={k === "buffer_usd" ? 5 : 0}
                 step="0.000001"
                 defaultValue={cfg[k] ?? ""}
+                onChange={() => editedAmounts.current.add(k)}
               />
             </label>
           ))}
@@ -280,6 +331,19 @@ export function BudgetPage() {
     b.refresh();
     renewal.refresh();
   }, [b.refresh, renewal.refresh]);
+  useEffect(() => {
+    if (d?.settings.daily_pacing !== "news_volume") return;
+    const now = Date.now();
+    const nextHour = now + 3_600_000 - (now % 3_600_000);
+    if (beijingDate(nextHour) !== beijingDate(now)) return; // The renewal panel already refreshes at Beijing midnight.
+    const timer = window.setTimeout(
+      () => {
+        if (!document.hidden) b.refresh();
+      },
+      nextHour - now + 100,
+    );
+    return () => window.clearTimeout(timer);
+  }, [d, b.refresh]);
   if (!d)
     return (
       <>
@@ -348,8 +412,11 @@ export function BudgetPage() {
           ? "周期剩余 " + d.days_remaining + " 天"
           : "当前日期在预算周期之外"}{" "}
         · 周期额度 {money(d.settings.limit_usd)} · 预计周期消耗{" "}
-        {money(d.projected_usd)} · 安全缓冲 {money(d.settings.buffer_usd)}
+        {money(d.projected_usd)} · 常规分析 {money(d.settings.regular_usd)} ·
+        突发储备 {money(d.settings.reserve_usd)} · 安全缓冲{" "}
+        {money(d.settings.buffer_usd)}
       </p>
+      <BudgetPacing d={d} />
       <p className="hint">
         此处按本机账本控制请求。共享账户的其他应用也可能产生费用，请按平台账单更新余额。
       </p>
@@ -480,6 +547,7 @@ export interface Tier {
 }
 export interface ModelConfig {
   enabled: boolean;
+  tier1_budget_only?: boolean;
   key_configured: boolean;
   base_url: string;
   tiers: Tier[];
@@ -526,9 +594,11 @@ const costs: Record<
 function DailyModelUsage({
   usage,
   tier,
+  newsByBudget,
 }: {
   usage: ModelConfig["daily_usage"];
   tier: number;
+  newsByBudget: boolean;
 }) {
   const row =
     usage?.date === beijingDate(Date.now())
@@ -538,7 +608,15 @@ function DailyModelUsage({
     `${n} / ${limit} 次${n >= limit ? "（已达上限）" : ""}`;
   return (
     <small id={"daily-usage-" + tier}>
-      {row ? (
+      {!row ? (
+        "今日调用次数尚未读取"
+      ) : tier === 1 && newsByBudget ? (
+        <>
+          今日一级共登记 {row.used} 次，普通新闻按预算执行。
+          <br />
+          按次任务上限 {row.limit} 次{row.used >= row.limit && "（已达上限）"}。
+        </>
+      ) : (
         <>
           {tier === 3 ? "今日非简报" : "今日已登记"}{" "}
           {count(row.used, row.limit)}
@@ -552,14 +630,86 @@ function DailyModelUsage({
             </>
           )}
         </>
-      ) : (
-        "今日调用次数尚未读取"
       )}
     </small>
   );
 }
+function TierOneBudgetMode({
+  active,
+  refresh,
+}: {
+  active: boolean;
+  refresh: () => void;
+}) {
+  const cmd = useCommand();
+  const budget = useData<{ daily_usd?: number | null }>(
+    active ? "/budget" : null,
+    0,
+    modelRefreshDelay,
+  );
+  const remaining = budget.data?.daily_usd;
+  const budgetText = budget.error
+    ? "暂未读取"
+    : typeof remaining === "number"
+      ? " " + money(remaining, true)
+      : budget.data
+        ? "暂未读取"
+        : "读取中…";
+  async function setMode(on: boolean) {
+    await cmd.run(
+      async () => {
+        try {
+          const saved = await api<ModelConfig>("/models", "PUT", {
+            tier1_budget_only: on,
+          });
+          if (saved.tier1_budget_only !== on)
+            throw Error("服务尚未确认新的翻译模式，请刷新后查看。");
+        } finally {
+          refresh();
+        }
+      },
+      on
+        ? "普通新闻翻译已改按当日剩余常规预算执行。"
+        : "普通新闻翻译已恢复每日调用次数上限。",
+    );
+  }
+  return (
+    <div>
+      <label className="consent-line">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={active}
+          disabled={cmd.busy}
+          aria-describedby="tier1-budget-info"
+          onChange={(e) => void setMode(e.currentTarget.checked)}
+        />
+        一级新闻翻译按剩余常规预算
+      </label>
+      <p className="hint" id="tier1-budget-info">
+        开启后，普通新闻翻译可超过一级每日次数上限，按当日剩余常规预算执行。一级手工验收、简报与通用历史批次仍按一级总次数判断。切换即保存，自动付费分析沿用已有授权。
+      </p>
+      {active && (
+        <p className="hint">
+          本机今日剩余常规预算{budgetText}。
+          <a className="text-link" href="#/budget">
+            查看费用中心
+          </a>
+        </p>
+      )}
+      {cmd.feedback}
+    </div>
+  );
+}
 function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
   const cmd = useCommand();
+  function fieldsFor(tier: number) {
+    return Object.entries(
+      tier === 1 && d.tier1_budget_only
+        ? { ...costs, daily_limit: "按次任务每日调用上限" }
+        : costs,
+    );
+  }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
@@ -618,6 +768,10 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
             核实可用模型
           </button>
         </div>
+        <TierOneBudgetMode
+          active={d.tier1_budget_only === true}
+          refresh={refresh}
+        />
         <details className="panel">
           <summary>
             <span>手动配置与价格核对</span> · 每日调用用量
@@ -658,7 +812,7 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
                       autoComplete="off"
                     />
                   </label>
-                  {Object.entries(costs).map(([k, l]) => (
+                  {fieldsFor(t.tier).map(([k, l]) => (
                     <label key={k}>
                       {l}
                       <input
@@ -712,7 +866,11 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
                         }
                       />
                       {k === "daily_limit" && (
-                        <DailyModelUsage usage={d.daily_usage} tier={t.tier} />
+                        <DailyModelUsage
+                          usage={d.daily_usage}
+                          tier={t.tier}
+                          newsByBudget={d.tier1_budget_only === true}
+                        />
                       )}
                     </label>
                   ))}

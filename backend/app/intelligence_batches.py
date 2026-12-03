@@ -28,7 +28,8 @@ def candidates(conn, request):
     sql = """SELECT e.id,e.revision,e.score FROM events e WHERE
         NOT EXISTS (SELECT 1 FROM ai_analyses a WHERE a.event_id=e.id AND a.revision=e.revision)
         AND NOT EXISTS (SELECT 1 FROM analysis_members m JOIN analysis_batches b ON b.id=m.batch_id
-          WHERE m.event_id=e.id AND m.revision=e.revision AND m.state='pending' AND b.state IN ('running','paused'))
+          WHERE m.event_id=e.id AND m.revision=e.revision AND (m.state='pending' OR m.state LIKE 'waiting_%')
+          AND b.state IN ('running','paused'))
         AND NOT EXISTS (SELECT 1 FROM api_usage u WHERE u.work_key='event:'||e.id||':'||e.revision
             AND u.status NOT IN ('retryable','incompatible'))"""
     if request.event_ids:
@@ -204,7 +205,7 @@ def create(request: Selection):
 def batch_view(conn, ident):
     row = db.one(
         conn,
-        """SELECT id,state AS status,max_micros/1000000.0 max_usd,notify,created_at
+        """SELECT id,state AS status,max_micros/1000000.0 max_usd,notify,created_at,recovery_day
          FROM analysis_batches WHERE id=?""",
         (ident,),
     )
@@ -213,7 +214,8 @@ def batch_view(conn, ident):
     counts = db.one(
         conn,
         """SELECT count(*) total,coalesce(sum(state='done'),0) done,
-        coalesce(sum(state='failed'),0) failed FROM analysis_members WHERE batch_id=?""",
+        coalesce(sum(state='failed'),0) failed,coalesce(sum(state LIKE 'skipped_%'),0) skipped,
+        coalesce(sum(state='pending' OR state LIKE 'waiting_%'),0) pending FROM analysis_members WHERE batch_id=?""",
         (ident,),
     )
     cost = db.one(
@@ -254,32 +256,66 @@ def control(ident: int, action: Literal["pause", "resume", "cancel"]):
                 raise HTTPException(409, "连接或模型配置已更换，请重新预览并授权")
         conn.exec_driver_sql("UPDATE analysis_batches SET state=? WHERE id=?", (state, ident))
         if action == "resume":
+            if current["recovery_day"]:
+                conn.exec_driver_sql(
+                    "UPDATE analysis_members SET state='pending' WHERE batch_id=? AND state LIKE 'waiting_%'", (ident,)
+                )
             queue_members(conn, ident)
         return batch_view(conn, ident)
+
+
+def settle_batch(conn, batch_id):
+    conn.exec_driver_sql(
+        """UPDATE analysis_batches SET state=CASE WHEN EXISTS(
+        SELECT 1 FROM analysis_members WHERE batch_id=? AND state LIKE 'waiting_%') THEN 'paused' ELSE 'done' END
+        WHERE id=? AND state='running' AND NOT EXISTS(
+        SELECT 1 FROM analysis_members WHERE batch_id=? AND state='pending')""",
+        (batch_id, batch_id, batch_id),
+    )
 
 
 async def process(event_id, batch_id, revision):
     with db.read() as conn:
         item = db.one(
             conn,
-            """SELECT b.state,b.credential_id,b.notify,m.state member FROM analysis_batches b
+            """SELECT b.state,b.credential_id,b.notify,b.recovery_day,m.state member FROM analysis_batches b
             JOIN analysis_members m ON m.batch_id=b.id WHERE b.id=? AND m.event_id=? AND m.revision=?""",
             (batch_id, event_id, revision),
         )
+    recovery_day = item and item["recovery_day"]
+    mark = {"translation_recovery": True} if recovery_day else {}
     if item and item["member"] != "pending":
-        return {"status": "already_processed"}
-    if not item or item["state"] != "running" or item["credential_id"] != credentials.identity("openai"):
-        return {"status": "batch_paused"}
-    event, rows = ai.event_material(event_id)
-    if not event or event["revision"] != revision:
-        result = {"status": "changed"}
-    else:
-        from .intelligence import analyze_material, RetryLater
+        return {"status": "already_processed", **mark}
+    if not item or item["state"] != "running":
+        return {"status": "batch_paused", **mark}
+    if item["credential_id"] != credentials.identity("openai"):
+        if recovery_day:
+            with db.write() as conn:
+                conn.exec_driver_sql("UPDATE analysis_batches SET state='paused' WHERE id=? AND state='running'", (batch_id,))
+        return {"status": "batch_paused", **mark}
+    from .intelligence import analyze_material, RetryLater
 
-        result = await analyze_material(event, rows, batch_id=batch_id)
-        RetryLater.check(result)
+    if recovery_day:
+        from . import translation_recovery
+
+        result = await translation_recovery.analyze_member(event_id, revision, batch_id, recovery_day)
+    else:
+        event, rows = ai.event_material(event_id)
+        if not event or event["revision"] != revision:
+            result = {"status": "changed"}
+        else:
+            result = await analyze_material(event, rows, batch_id=batch_id)
+    result.update(mark)
+    RetryLater.check(result)
     with db.write() as conn:
         state = result["status"]
+        if recovery_day and state in ("batch_budget", "budget", "daily_budget"):
+            conn.exec_driver_sql(
+                """UPDATE analysis_members SET state=? WHERE batch_id=? AND event_id=? AND state='pending'""",
+                ("waiting_" + state, batch_id, event_id),
+            )
+            settle_batch(conn, batch_id)
+            return result
         if state in (
             "batch_budget",
             "budget",
@@ -288,28 +324,33 @@ async def process(event_id, batch_id, revision):
             "disabled",
             "price_unverified",
             "daily_limit",
-        ):
-            conn.exec_driver_sql(
+        ) or (recovery_day and state in ("tier1_budget_only_disabled", "quota_exhausted")):
+            paused = conn.exec_driver_sql(
                 "UPDATE analysis_batches SET state='paused' WHERE id=? AND state='running'", (batch_id,)
-            )
+            ).rowcount
+            if paused and recovery_day:
+                from .workspace import audit
+
+                audit(conn, f"一级补译批次 {batch_id} 已暂停（{state}）")
             return result
         success = bool(
             conn.exec_driver_sql(
                 "SELECT 1 FROM ai_analyses WHERE event_id=? AND revision=?", (event_id, revision)
             ).first()
         )
+        member_state = "done" if success else "failed"
+        if recovery_day and not success and state in (
+            "changed", "stale", "before_activation", "no_longer_eligible", "other_tier", "chinese_available",
+        ):
+            member_state = "skipped_" + state
         conn.exec_driver_sql(
             "UPDATE analysis_members SET state=? WHERE batch_id=? AND event_id=?",
-            ("done" if success else "failed", batch_id, event_id),
+            (member_state, batch_id, event_id),
         )
         permitted = conn.exec_driver_sql(
             "SELECT notify FROM analysis_batches WHERE id=? AND state='running'", (batch_id,)
         ).scalar()
-        conn.exec_driver_sql(
-            """UPDATE analysis_batches SET state='done' WHERE id=? AND state='running'
-            AND NOT EXISTS (SELECT 1 FROM analysis_members WHERE batch_id=? AND state='pending')""",
-            (batch_id, batch_id),
-        )
-    if permitted and result.get("result"):
+        settle_batch(conn, batch_id)
+    if not recovery_day and permitted and result.get("result"):
         outbox.send_event(event, rows, result["result"])
     return result

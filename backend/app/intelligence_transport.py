@@ -1,6 +1,7 @@
 """只向设备所有者认可的 HTTPS 端点发送凭据。远端原文、请求体和凭据不进日志。"""
 
 import asyncio
+from contextvars import ContextVar
 import os
 import re
 import ssl
@@ -13,6 +14,7 @@ from .news_net import proxy_tls, public_target, valid_url
 from .metrics import outbound
 
 _TLS = ssl.create_default_context()
+dispatch_check = ContextVar("newsmaster_dispatch_check", default=None)
 
 
 class Unsent(ValueError):
@@ -98,6 +100,9 @@ async def send_http(method, url, headers=None, payload=None):
             allowed = key and url == base + "/push" and (payload or {}).get("device_key") == key
         if not allowed:
             raise Unsent("服务绑定已变化")
+        check = dispatch_check.get()
+        if check is not None:
+            check()
         async with client.stream(
             method,
             destination,

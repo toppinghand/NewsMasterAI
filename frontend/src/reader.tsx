@@ -677,6 +677,8 @@ interface AnalysisStatus {
 const statusRefreshDelay = (status?: AnalysisStatus) =>
   status?.analysis_id ? 30_000 : 4_000;
 const retryFailedRead = (data?: unknown) => (data === undefined ? 4_000 : 0);
+const refreshUntilTranslation = (event?: EventRow) =>
+  !event ? 4_000 : event.title_zh || event.summary_zh ? 0 : 60_000;
 
 export function Detail({ id, tab }: { id: number; tab: string }) {
   const status = useData<AnalysisStatus>(
@@ -711,7 +713,13 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
           article_id: number;
         }[];
       }
-    >("/events/" + id, contentVersion, retryFailedRead),
+    >(
+      "/events/" + id,
+      contentVersion,
+      status.data?.state === "failed"
+        ? refreshUntilTranslation
+        : retryFailedRead,
+    ),
     analysis = useData<Items<Analysis>>(
       "/events/" + id + "/analysis",
       contentVersion,
@@ -747,6 +755,10 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
     historical =
       analysis.data?.items.filter((r) => r.revision !== e.revision) || [],
     a = latest[0],
+    reviewed = e.translation_source === "reviewed_source",
+    reviewUrl = reviewed ? safeUrl(e.translation_source_url) : undefined,
+    titleZh = reviewed ? e.title_zh : a?.result?.title_zh || e.title_zh,
+    summaryZh = reviewed ? e.summary_zh : a?.result?.summary_zh || e.summary_zh,
     section = ["overview", "sources", "timeline"].includes(tab)
       ? tab
       : "overview";
@@ -757,13 +769,24 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
         返回事件列表
       </a>
       <Meta e={e} />
-      <h1>{a?.result?.title_zh || e.title_zh || e.title}</h1>
-      {(a?.result?.title_zh || e.title_zh) &&
-        (a?.result?.title_zh || e.title_zh) !== e.title && (
-          <p className="original">{e.title}</p>
-        )}
+      <h1>{titleZh || e.title}</h1>
+      {titleZh && titleZh !== e.title && <p className="original">{e.title}</p>}
       <div className="detail-meta">
         <span>{e.confidence}</span>
+        {reviewed &&
+          (reviewUrl ? (
+            <a
+              className="text-link"
+              href={reviewUrl}
+              target="_blank"
+              rel="noreferrer"
+              title="查看核译使用的原文"
+            >
+              原文核译 <ArrowUpRight size={12} />
+            </a>
+          ) : (
+            <span>原文核译</span>
+          ))}
         {e.evidence_type && (
           <span title={e.evidence_basis}>{e.evidence_type}</span>
         )}
@@ -851,16 +874,9 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
       {section === "overview" ? (
         <div className="reading-grid">
           <div>
-            <Section
-              title={
-                a?.result?.summary_zh || e.summary_zh ? "中文摘要" : "来源摘要"
-              }
-            >
+            <Section title={summaryZh ? "中文摘要" : "来源摘要"}>
               <p className="reading-copy">
-                {a?.result?.summary_zh ||
-                  e.summary_zh ||
-                  e.summary ||
-                  "来源未提供摘要。请查看原始报道。"}
+                {summaryZh || e.summary || "来源未提供摘要。请查看原始报道。"}
               </p>
               {safeUrl(e.origin_url) && (
                 <a
@@ -918,6 +934,8 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
                 <a href={"#" + address("/ops", { job: status.data.job_id })}>
                   查看任务记录
                 </a>
+              ) : status.data?.state === "failed" ? (
+                <a href="#/budget">查看模型请求记录</a>
               ) : (
                 <p className="subtle">
                   当前进展尚无 AI 分析。可在模型设置查看配置和授权状态。

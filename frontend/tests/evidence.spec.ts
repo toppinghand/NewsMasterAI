@@ -161,6 +161,7 @@ test("最新分析与旧版观点分开展示，日期级证据不补造分钟",
     page.getByRole("heading", { name: "当前版本测试标题" }),
   ).toBeVisible();
   await expect(page.getByText("2026-11-30（日期）")).toBeVisible();
+  await expect(page.getByText("原文核译", { exact: true })).toHaveCount(0);
   await expect(page.getByText("旧版推断")).toBeHidden();
   await page.getByText("历史版本分析 · 1 份").click();
   await expect(page.getByText("旧版推断")).toBeVisible();

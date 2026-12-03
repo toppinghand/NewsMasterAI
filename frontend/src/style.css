@@ -1171,6 +1171,18 @@ td input[type="number"] {
   background: var(--rule);
   margin: 14px 0 6px;
 }
+.budget-pacing {
+  margin: 12px 0;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--rule);
+}
+.budget-pacing .inline-kv {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr));
+  gap: 8px 16px;
+  max-width: 760px;
+  margin: 8px 0;
+}
 .budget-bar i {
   display: block;
   height: 100%;

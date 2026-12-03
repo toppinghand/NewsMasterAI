@@ -21,6 +21,8 @@ export interface EventRow {
   title: string;
   title_zh?: string;
   summary_zh?: string;
+  translation_source?: "reviewed_source";
+  translation_source_url?: string;
   summary: string;
   channel: string;
   region?: string;

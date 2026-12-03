@@ -335,6 +335,19 @@ async def execute(item):
             if not changed or waiting:
                 return
             ws.audit(c, reason, "error" if failure else "warning")
+            if failure and item["kind"] == "analysis_only" and c.exec_driver_sql(
+                """SELECT 1 FROM analysis_batches WHERE recovery_day IS NOT NULL AND id=json_extract(?,'$[1]')""",
+                (item["payload"],),
+            ).first():
+                paused = c.exec_driver_sql(
+                    """UPDATE analysis_batches SET state='paused' WHERE state='running' AND recovery_day IS NOT NULL
+                    AND id=json_extract(?,'$[1]') AND EXISTS(SELECT 1 FROM analysis_members
+                    WHERE batch_id=analysis_batches.id AND event_id=json_extract(?,'$[0]') AND state='pending')""",
+                    (item["payload"], item["payload"]),
+                ).rowcount
+                if paused:
+                    ws.audit(c, f"一级补译因任务 {item['id']} 失败已暂停，可在补分析任务中恢复", "warning")
+                return  # 显式静默补译：保留任务和运维故障记录，不触发外发系统提醒。
             # 逐条故障留在任务与运维日志。同类故障每天提醒一次；例行采集使用持续不可用提醒。
             if failure and item["kind"] not in ("alarm", "source_probe") and not isinstance(exc, SourceRetry):
                 date = datetime.now(ws.SHANGHAI).date().isoformat()
