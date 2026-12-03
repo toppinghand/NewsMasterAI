@@ -1022,6 +1022,13 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
                 <State loading />
               ) : latest.length ? (
                 <AnalysisEntries items={latest} />
+              ) : status.data?.state === "automatic_paused" ? (
+                <>
+                  <p>可在下方展开「按需分析此事件」，预览本篇的分析费用。</p>
+                  <a className="text-link" href="#/settings">
+                    系统设置 → 自动付费授权
+                  </a>
+                </>
               ) : status.data?.state === "budget_paused" ? (
                 status.data.reason === "daily_limit" ? (
                   <a href="#/settings">查看模型的每日调用上限</a>

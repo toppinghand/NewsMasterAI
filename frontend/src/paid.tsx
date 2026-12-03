@@ -926,7 +926,7 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
               </fieldset>
             ))}
             <button className="primary" disabled={cmd.busy}>
-              保存模型配置
+              {d.enabled ? "保存模型配置并暂停自动分析" : "保存模型配置"}
             </button>
           </form>
         </details>

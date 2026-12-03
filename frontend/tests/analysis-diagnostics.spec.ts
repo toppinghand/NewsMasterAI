@@ -1,5 +1,38 @@
 import { expect, test } from "@playwright/test";
 
+test("详情显示自动分析暂停原因，可找到单篇预览和新报道授权入口", async ({
+  page,
+}) => {
+  await page.route("**/api/analysis-status/1", (route) =>
+    route.fulfill({
+      json: {
+        state: "automatic_paused",
+        reason: "disabled",
+        label: "自动分析已暂停",
+        detail: "处理这篇报道时，自动付费授权已关闭。",
+        analysis_id: null,
+        revision: 1,
+      },
+    }),
+  );
+  await page.goto("/#/event/1");
+  await expect(page.getByText("自动分析已暂停", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("处理这篇报道时，自动付费授权已关闭。", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("当前进展尚无 AI 分析。", { exact: false }),
+  ).toHaveCount(0);
+  await page.getByText("按需分析此事件", { exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "预览数量与费用" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: "系统设置 → 自动付费授权" }).click();
+  await expect(
+    page.getByRole("heading", { name: "自动付费授权", exact: true }),
+  ).toBeVisible();
+});
+
 test("事件详情标出具体引文，成功后仍能查看旧失败", async ({ page }) => {
   const failure = {
     usage_id: 31,

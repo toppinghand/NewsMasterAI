@@ -435,7 +435,7 @@ test("推荐模式由用户切换并单独应用，保存参数和自动分析�
   expect(enabled).toBe(false);
   await page.getByText("手动配置与价格核对", { exact: true }).click();
   await expect(page.locator("input[name=input_price1]")).toHaveValue("");
-  await page.getByRole("button", { name: "保存模型配置" }).click();
+  await page.getByRole("button", { name: "保存模型配置", exact: true }).click();
   await expect(page.getByText(/模型配置已保存/)).toBeVisible();
   expect(enabled).toBe(false);
   await expect(

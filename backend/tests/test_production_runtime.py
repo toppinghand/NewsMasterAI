@@ -246,7 +246,8 @@ def test_provenance_survives_restart_and_revision(operator):
     path = f"/api/analysis-status/{eid}"
     assert operator.get(path).json()["state"] == "no_key"
     operator.put("/api/connections/openai", json={"key": "fixture-status"})
-    assert operator.get(path).json()["state"] == "local"
+    state = operator.get(path).json()
+    assert (state["state"], state["label"]) == ("automatic_paused", "自动付费分析已暂停")
     with db.read() as c:
         rev = c.exec_driver_sql(
             "SELECT revision FROM events WHERE id=?", (eid,)

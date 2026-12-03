@@ -81,6 +81,8 @@ def note(event_id, revision, result):
         "input_limit",
     }:
         return
+    if state == "disabled" and result.get("reason") == "automatic_off":
+        state = "automatic_off"
     with db.write() as c:
         changed = c.exec_driver_sql(
             """INSERT OR REPLACE INTO analysis_decisions(event_id,revision,state,at)
@@ -205,6 +207,25 @@ def analysis_status(event_id: int):
             if usage and usage["status"] == "retryable":
                 detail = "最近一次模型请求暂时失败。" + detail
             return {**_result("failed", "分析任务已停止", detail), "job_id": job["id"]}
+        if decision == "before_activation":
+            return {
+                **_result(
+                    "automatic_paused", "收录早于本次授权",
+                    "这版报道在启用自动分析前已收录。自动分析从授权后新到的报道或新进展开始。",
+                ),
+                "reason": decision,
+            }
+        if decision in ("automatic_off", "disabled") or (not decision and not models["enabled"]):
+            if not models["enabled"]:
+                label = "自动付费分析已暂停"
+                detail = "当前自动付费授权已关闭。本机已完成采集、分类和评分，页面显示来源原文。"
+            elif decision == "automatic_off":
+                label = "自动分析暂停时跳过"
+                detail = "处理这版报道时自动付费授权已关闭。授权现已恢复，只自动处理新到的报道或新进展。"
+            else:
+                label = "当时未能启动 AI 分析"
+                detail = "当时的记录显示自动授权或模型连接不可用，未记录具体是哪一项。当前自动付费授权已开启。"
+            return {**_result("automatic_paused", label, detail), "reason": decision or "disabled"}
         return _result(
             "local", "本地处理", "标题和摘要来自报道；分类、评分及聚类由本地规则完成。"
         )

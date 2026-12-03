@@ -220,11 +220,9 @@ async def analyze(
         ).scalar())
     if tier1_only and (not cfg["tier1_budget_only"] or not batch_id or not event_id or digest_id):
         return {"status": "tier1_budget_only_disabled"}
-    if (
-        (not cfg["enabled"] and job_kind != "history")
-        or not credentials.secret("openai")
-        or cfg["verified_identity"] != credentials.identity("openai")
-    ):
+    if not cfg["enabled"] and job_kind != "history":
+        return {"status": "disabled", "reason": "automatic_off"}
+    if not credentials.secret("openai") or cfg["verified_identity"] != credentials.identity("openai"):
         return {"status": "disabled"}
     if job_kind != "history" and (
         not eligible_event

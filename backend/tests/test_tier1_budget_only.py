@@ -66,6 +66,25 @@ def batch_for_event(recovery=None):
     return batch
 
 
+def test_event_shows_why_automatic_analysis_skipped_after_authorization_returns(isolated, monkeypatch):
+    configure(monkeypatch)
+    first_run.init()
+    api.put_models({"enabled": False})
+    result = f.run(api.process_event(1))
+    first_run.note(1, 1, result)
+    paused = first_run.analysis_status(1)
+    assert (paused["state"], paused["reason"], paused["label"]) == (
+        "automatic_paused", "automatic_off", "自动付费分析已暂停",
+    )
+    api.put_models({"enabled": True})
+    assert first_run.analysis_status(1)["label"] == "自动分析暂停时跳过"
+    first_run.note(1, 1, {"status": "disabled"})
+    assert first_run.analysis_status(1)["label"] == "当时未能启动 AI 分析"
+    first_run.note(1, 1, f.run(api.process_event(1)))
+    assert first_run.analysis_status(1)["reason"] == "before_activation"
+    assert not api.get_budget()["usage"]
+
+
 def test_legacy_settings_and_single_field_write_preserve_all_authorizations(isolated, monkeypatch):
     configure(monkeypatch)
     with db.write() as conn:

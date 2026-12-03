@@ -102,6 +102,12 @@ test("超过次数上限的普通翻译按剩余常规预算，按次任务及�
     "$0.231467",
   );
   await page.getByText("手动配置与价格核对", { exact: true }).click();
+  await expect(
+    page.getByRole("button", {
+      name: "保存模型配置并暂停自动分析",
+      exact: true,
+    }),
+  ).toBeVisible();
   const limit = page.getByRole("spinbutton", {
     name: "按次任务每日调用上限",
     exact: true,
