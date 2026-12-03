@@ -131,7 +131,7 @@ def analysis_status(event_id: int):
             )
         usage = db.one(
             c,
-            "SELECT status FROM api_usage WHERE work_key=? ORDER BY id DESC LIMIT 1",
+            "SELECT id,status,error,actual_micros FROM api_usage WHERE work_key=? ORDER BY id DESC LIMIT 1",
             (f"event:{event_id}:{rev}",),
         )
         if usage and usage["status"] in (
@@ -141,6 +141,16 @@ def analysis_status(event_id: int):
             "uncertain",
             "reconciled",
         ):
+            if usage["status"] == "invalid":
+                if c.exec_driver_sql("""SELECT 1 FROM analysis_batches b JOIN analysis_members m ON m.batch_id=b.id
+                    WHERE b.retry_usage_id=? AND b.state='running' AND m.event_id=? AND m.revision=?
+                    AND m.state='pending'""", (usage["id"], event_id, rev)).first():
+                    return _result("waiting", "等待付费重试", "已确认本次费用，正在等待模型处理。")
+                reason = usage["error"] or "模型结果未通过校验"
+                detail = f"请求 {usage['id']} · {reason}。"
+                if (usage["actual_micros"] or 0) > 0:
+                    detail += "展开「按需分析此事件」可核对费用并手动重试。"
+                return _result("failed", "AI 分析失败", detail)
             return _result(
                 "failed",
                 "AI 分析失败",

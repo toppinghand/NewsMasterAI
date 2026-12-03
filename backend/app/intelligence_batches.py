@@ -22,6 +22,7 @@ class Selection(BaseModel):
     max_usd: float = Field(gt=0, le=100)
     notify: bool = False
     preview_token: str = Field(default="", max_length=100)
+    confirmed_retry_usage_id: int | None = Field(default=None, gt=0)
 
 
 def candidates(conn, request):
@@ -45,6 +46,39 @@ def candidates(conn, request):
     return db.rows(conn, sql + " ORDER BY e.score DESC,e.id DESC LIMIT 50", args)
 
 
+def excluded_event(conn, event_id):
+    event = db.one(conn, "SELECT id,revision,score FROM events WHERE id=?", (event_id,))
+    if not event:
+        return None, "找不到这个事件编号。", None
+    key = (event_id, event["revision"])
+    if conn.exec_driver_sql("SELECT 1 FROM ai_analyses WHERE event_id=? AND revision=?", key).first():
+        return event, "当前版本已有分析结果，可在报道概览查看。", None
+    active = conn.exec_driver_sql("""SELECT b.id FROM analysis_members m JOIN analysis_batches b ON b.id=m.batch_id
+        WHERE m.event_id=? AND m.revision=? AND (m.state='pending' OR m.state LIKE 'waiting_%')
+        AND b.state IN ('running','paused') LIMIT 1""", key).scalar()
+    if active:
+        return event, f"当前版本已在任务 {active} 中，可在历史任务查看。", None
+    attempts = ledger.work_attempts(conn, f"event:{event_id}:{event['revision']}")
+    paid = ledger.charged_failure(attempts)
+    if paid:
+        return event, paid["error"] or "模型结果未通过校验。", {
+            "event_id": event_id, "revision": event["revision"], "usage_id": paid["id"],
+            "charged_usd": paid["actual_micros"] / ledger.SCALE,
+            "reason": paid["error"] or "模型结果未通过校验。",
+        }
+    blockers = [r for r in attempts if r["status"] not in ("retryable", "incompatible")]
+    if blockers:
+        last = next((r for r in reversed(blockers) if r["status"] in ("uncertain", "reserved")), blockers[-1])
+        reason = {
+            "reserved": "已有模型请求正在处理。",
+            "uncertain": "上次请求的计费状态待核对，请先到费用中心查看。",
+            "reconciled": "上次请求已手工对账，模型结果仍无法确认。",
+            "success": "当前版本已有成功请求。",
+        }.get(last["status"]) or last["error"] or "当前版本已有请求记录。"
+        return event, reason, None
+    return event, "当前版本没有可补分析的请求。", None
+
+
 def estimate(conn, request, stamp):
     cfg = ledger.settings(conn, "models")
     bound = credentials.identity("openai")
@@ -57,9 +91,25 @@ def estimate(conn, request, stamp):
         and ledger.compatible(conn, cfg, t)
         and t["daily_limit"] > 0
     ]
-    if not bound or bound != cfg["verified_identity"] or not tiers:
-        raise HTTPException(409, "请核验当前账户模型并确认有效费率")
     rows = candidates(conn, request)
+    reasons = []
+    retry = None
+    missing = sorted(set(request.event_ids) - {r["id"] for r in rows})
+    for eid in missing:
+        event, reason, failure = excluded_event(conn, eid)
+        if failure and len(set(request.event_ids)) == 1:
+            retry = failure
+            rows.append(event)
+        else:
+            if failure:
+                reason += " 上次已计费，请单独指定此事件以核对费用后重试。"
+            reasons.append({"event_id": eid, "reason": reason})
+    if rows and (not bound or bound != cfg["verified_identity"] or not tiers):
+        if request.event_ids:
+            reasons.extend({"event_id": r["id"], "reason": "当前账户的模型连接或费率尚未核验。"} for r in rows)
+            rows = []
+        else:
+            raise HTTPException(409, "请核验当前账户模型并确认有效费率")
     health = ai.history(conn)
     total_in = total_out = upper = optimistic = 0
     names = []
@@ -67,6 +117,7 @@ def estimate(conn, request, stamp):
     for row in rows:
         event, materials = ai.event_material(row["id"], conn)
         if not materials:
+            reasons.append({"event_id": row["id"], "reason": "当前版本没有可分析的来源报道。"})
             continue
         levels = ai.route(
             row["score"],
@@ -79,15 +130,16 @@ def estimate(conn, request, stamp):
         )
         eligible = [tier for level in levels for tier in tiers if tier["tier"] == level]
         if not eligible:
+            reasons.append({"event_id": row["id"], "reason": "当前分析策略和模型健康状态下，没有可用于此事件的已核验模型。"})
             continue
         tier = eligible[0]
         payload, _, item_cost = ai.make_request(
-            tier, materials, ai.EVENT_MODES[tier["tier"]], tier["max_output_tokens"]
+            tier, materials, ai.EVENT_MODES[tier["tier"]], tier["max_output_tokens"], paid_retry=bool(retry)
         )
         # Conservative ceiling across permitted fallbacks, including different per-tier input limits.
         possible = eligible if tier["allow_fallback"] else [tier]
         upper += max(
-            ai.make_request(t, materials, ai.EVENT_MODES[t["tier"]], t["max_output_tokens"])[2]
+            ai.make_request(t, materials, ai.EVENT_MODES[t["tier"]], t["max_output_tokens"], paid_retry=bool(retry))[2]
             for t in possible
         )
         estimated_in = (len(json.dumps(payload, ensure_ascii=False).encode()) + 1024) // 3
@@ -107,6 +159,9 @@ def estimate(conn, request, stamp):
             request.max_usd,
             request.notify,
             selected,
+            retry,
+            names,
+            upper,
         ],
         sort_keys=True,
         ensure_ascii=False,
@@ -121,6 +176,8 @@ def estimate(conn, request, stamp):
         "max_estimated_usd": upper / ledger.SCALE,
         "max_usd": request.max_usd,
         "preview_token": token,
+        "exclusions": reasons,
+        "paid_retry": retry,
     }, selected
 
 
@@ -177,21 +234,32 @@ def create(request: Selection):
         info, rows = estimate(conn, request, stamp)
         if info["preview_token"] != request.preview_token or not rows:
             raise HTTPException(409, "候选集或模型配置已变化，或当前没有待处理事件")
+        retry = info["paid_retry"]
+        retry_id = retry["usage_id"] if retry else None
+        if request.confirmed_retry_usage_id != retry_id:
+            raise HTTPException(409, "请核对上次已计费用和本次预估费用，再确认付费重试")
+        cap = ledger.micros(request.max_usd)
+        if retry:
+            estimate_cap = ledger.micros(info["max_estimated_usd"])
+            if estimate_cap > cap:
+                raise HTTPException(409, "任务预算低于本次重试预估上限，请调整后重新预览")
+            cap = estimate_cap
         if ledger.snapshot(conn)["available"] <= 0:
             raise HTTPException(409, "账户余额尚未确认或预算不足")
         cfg = ledger.settings(conn, "notifications")
         if request.notify and (not cfg["enabled"] or cfg["enabled_identity"] != credentials.identity("bark")):
             raise HTTPException(409, "请先启用已绑定的 Bark 设备，或关闭本批次通知")
         ident = conn.exec_driver_sql(
-            """INSERT INTO analysis_batches(token,state,max_micros,notify,created_at,credential_id,profile)
-           VALUES(?,'running',?,?,?,?,?)""",
+            """INSERT INTO analysis_batches(token,state,max_micros,notify,created_at,credential_id,profile,retry_usage_id)
+            VALUES(?,'running',?,?,?,?,?,?)""",
             (
                 request.preview_token,
-                ledger.micros(request.max_usd),
+                cap,
                 request.notify,
                 db.now(),
                 credentials.identity("openai"),
                 ai.catalog.signature(ledger.settings(conn, "models")),
+                retry_id,
             ),
         ).lastrowid
         for eid, rev, _ in rows:

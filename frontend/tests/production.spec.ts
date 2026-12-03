@@ -209,6 +209,65 @@ test("向导步骤与暂停跨刷新持久保留，完成向导不会打开自�
   expect(outbound).toBe(0);
 });
 
+test("手动付费重试展示原失败原因和两笔费用，每次预览都要单独确认", async ({
+  page,
+}) => {
+  let retryId = 883;
+  let submitted = 0;
+  await page.route("**/api/analysis/backfills/preview", (r) =>
+    r.fulfill({
+      json: {
+        count: 1,
+        model: "fixture",
+        estimated_input_tokens: 120,
+        estimated_output_tokens: 1000,
+        min_usd: 0.002,
+        max_estimated_usd: 0.022,
+        max_usd: 0.25,
+        preview_token: "preview-" + retryId,
+        paid_retry: {
+          event_id: 98,
+          revision: 3,
+          reason: "未知或无效来源",
+          usage_id: retryId,
+          charged_usd: 0.009432,
+        },
+      },
+    }),
+  );
+  await page.route("**/api/analysis/backfills", (r) => {
+    if (r.request().method() === "POST") {
+      expect(r.request().postDataJSON()).toMatchObject({
+        confirmed_retry_usage_id: retryId,
+        preview_token: "preview-" + retryId,
+        notify: false,
+      });
+      submitted++;
+    }
+    return r.fulfill({ json: { items: [] } });
+  });
+  await page.goto("/#/settings");
+  await page.getByText("历史新闻补分析", { exact: true }).click();
+  await page.getByLabel("历史范围").selectOption("manual");
+  await page.getByLabel("事件编号").fill("98");
+  const preview = page.getByRole("button", { name: "预览数量与费用" });
+  const confirm = page.getByLabel(/我已核对上次费用/);
+  const submit = page.getByRole("button", { name: "确认付费并重试一次" });
+  await preview.click();
+  await expect(page.getByText(/未知或无效来源.*0\.009432/)).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await confirm.check();
+  ++retryId;
+  await preview.click();
+  await expect(page.getByText(/请求 884/)).toBeVisible();
+  await expect(confirm).not.toBeChecked();
+  expect(submitted).toBe(0);
+  await confirm.check();
+  await submit.click();
+  await expect(submit).toHaveCount(0);
+  expect(submitted).toBe(1);
+});
+
 test("历史任务先预览，变更上限撤销预览，获授权后可暂停恢复取消", async ({
   page,
 }) => {

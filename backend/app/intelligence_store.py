@@ -156,6 +156,8 @@ def init():
             conn.exec_driver_sql("ALTER TABLE analysis_batches ADD COLUMN profile TEXT NOT NULL DEFAULT ''")
         if "recovery_day" not in batch_columns:
             conn.exec_driver_sql("ALTER TABLE analysis_batches ADD COLUMN recovery_day TEXT")
+        if "retry_usage_id" not in batch_columns:
+            conn.exec_driver_sql("ALTER TABLE analysis_batches ADD COLUMN retry_usage_id INTEGER")
         if "budget_only" not in columns:
             conn.exec_driver_sql("ALTER TABLE api_usage ADD COLUMN budget_only INTEGER NOT NULL DEFAULT 0")
         if "retry_at" not in columns:
@@ -484,6 +486,22 @@ class Gate(Exception):
         self.previous_error = previous_error
 
 
+def work_attempts(conn, key):
+    return db.rows(conn, """SELECT id,status,model,error,actual_micros,finished_at
+        FROM api_usage WHERE work_key=? ORDER BY id""", (key,))
+
+
+def charged_failure(attempts):
+    """仅放行已明确结算的校验失败；任何未决或其他终态都优先阻止重发。"""
+    last = None
+    for row in attempts:
+        if row["status"] == "invalid" and row["finished_at"] and (row["actual_micros"] or 0) > 0:
+            last = row
+        elif row["status"] not in ("retryable", "incompatible") or row["actual_micros"] != 0:
+            return None
+    return last
+
+
 def authorized_batch(conn, batch_id, cfg, key, event_id, *, recovery):
     batch = db.one(conn, "SELECT * FROM analysis_batches WHERE id=?", (batch_id,))
     if (
@@ -497,6 +515,12 @@ def authorized_batch(conn, batch_id, cfg, key, event_id, *, recovery):
         (batch_id, event_id, key),
     ).first():
         raise Gate("batch_paused")
+    if batch["retry_usage_id"] and not conn.exec_driver_sql(
+        """SELECT 1 FROM events e WHERE e.id=? AND 'event:'||e.id||':'||e.revision=?
+           AND NOT EXISTS (SELECT 1 FROM ai_analyses a WHERE a.event_id=e.id AND a.revision=e.revision)""",
+        (event_id, key),
+    ).first():
+        raise Gate("changed")
     if recovery:
         if not cfg["enabled"] or not cfg["tier1_budget_only"]:
             raise Gate("tier1_budget_only_disabled")
@@ -536,16 +560,10 @@ def check_dispatch(ident, expected_identity, tier):
         if not work or tier not in cfg["tiers"] or cfg["verified_identity"] != expected_identity:
             raise Gate("disabled")
         today = local_today()
+        recheck_budget = bool(work["budget_only"])
         if work["budget_only"]:
             if not cfg["enabled"] or not cfg["tier1_budget_only"]:
                 raise Gate("tier1_budget_only_disabled")
-            reserved_day = datetime.fromisoformat(work["created_at"]).astimezone(SHANGHAI).date()
-            # 把本请求的预留加回一次后复核，其他请求的全部预留仍然占用预算。
-            snap = snapshot(conn, today=today, exclude_hold=ident)
-            if reserved_day != today or work["estimated_micros"] > snap["available"]:
-                raise Gate("budget")
-            if work["estimated_micros"] > snap["daily"]:
-                raise Gate("daily_budget")
             if not arrived_after_enable(conn, cfg, work["event_id"]):
                 raise Gate("before_activation")
         if work["batch_id"] is not None:
@@ -553,8 +571,17 @@ def check_dispatch(ident, expected_identity, tier):
                 conn, work["batch_id"], cfg, work["work_key"], work["event_id"],
                 recovery=work["job_kind"] == "event",
             )
+            recheck_budget = recheck_budget or bool(batch["retry_usage_id"])
             if batch_cost(conn, work["batch_id"]) > batch["max_micros"]:
                 raise Gate("batch_budget")
+        if recheck_budget:
+            reserved_day = datetime.fromisoformat(work["created_at"]).astimezone(SHANGHAI).date()
+            # 把本请求的预留加回一次后复核，其他请求的全部预留仍然占用预算。
+            snap = snapshot(conn, today=today, exclude_hold=ident)
+            if reserved_day != today or work["estimated_micros"] > snap["available"]:
+                raise Gate("budget")
+            if tier["tier"] < 3 and work["estimated_micros"] > snap["daily"]:
+                raise Gate("daily_budget")
 
 
 def reserve(
@@ -605,7 +632,16 @@ def reserve(
         and digest_id <= (current["digest_watermark"] or 0)
     ):
         raise Gate("before_activation")
-    attempts = db.rows(conn, "SELECT status,model,error FROM api_usage WHERE work_key=? ORDER BY id", (work_key,))
+    retry_id = conn.exec_driver_sql(
+        "SELECT retry_usage_id FROM analysis_batches WHERE id=?", (batch_id,)
+    ).scalar() if job_kind == "history" else None
+    attempts = work_attempts(conn, work_key)
+    if retry_id:
+        prior = charged_failure(attempts)
+        if not prior or prior["id"] != retry_id:
+            raise Gate("already_processed")
+        # 新授权仅跨过明确确认的那次结算，之后的尝试继续遵守原有防重与重试规则。
+        attempts = [row for row in attempts if row["id"] > prior["id"]]
     if any(a["status"] not in ("retryable", "incompatible") for a in attempts):
         metrics.count("duplicate_analysis")
         raise Gate("already_processed")

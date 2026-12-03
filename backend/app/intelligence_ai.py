@@ -147,7 +147,7 @@ def request_input(data, guide_ids):
     return json.dumps(content, ensure_ascii=False)
 
 
-def make_request(tier, records, mode, max_tokens):
+def make_request(tier, records, mode, max_tokens, *, paid_retry=False):
     sources = [{**r, "title": r["title"][:500], "summary": (r["summary"] or "")[:1600]} for r in records[:8]]
     data = [
         {
@@ -163,7 +163,13 @@ def make_request(tier, records, mode, max_tokens):
     ]
     instructions = INSTRUCTIONS + "\n" + mode
     # 验收用自选提示，正式一级新闻和一级简报共用基础提示。
-    guide_ids = tier.get("tier") == 1 and mode.startswith(EVENT_MODES[1])
+    guide_ids = paid_retry or (tier.get("tier") == 1 and mode.startswith(EVENT_MODES[1]))
+    if paid_retry:
+        instructions += (
+            "\n只概述这些材料支持的关键事实，claims 保留一至三条。"
+            "source_ids 只选 allowed_source_ids 中的整数。每个编号对应一段从该来源 title 或 excerpt "
+            "逐字复制的连续原文，保持原语言、标点和编号顺序。"
+        )
     payload = {
         "model": tier["model"],
         "instructions": instructions,
@@ -315,6 +321,9 @@ async def analyze(
         cfg = ledger.settings(conn, "models")
         snap = ledger.snapshot(conn)
         eligible_event = not event_id or job_kind == "history" or ledger.arrived_after_enable(conn, cfg, event_id)
+        paid_retry = bool(batch_id and conn.exec_driver_sql(
+            "SELECT retry_usage_id FROM analysis_batches WHERE id=?", (batch_id,)
+        ).scalar())
     if tier1_only and (not cfg["tier1_budget_only"] or not batch_id or not event_id or digest_id):
         return {"status": "tier1_budget_only_disabled"}
     if (
@@ -362,7 +371,7 @@ async def analyze(
             cap = min(cap, max(256, int(stats[level]["avg_output"] * 1.25)))
         mode = EVENT_MODES[level] + ("综合这期简报的关键进展和后续观察。" if digest_id else "")
         try:
-            payload, sent_sources, estimated = make_request(tier, records, mode, cap)
+            payload, sent_sources, estimated = make_request(tier, records, mode, cap, paid_retry=paid_retry)
         except ValueError:
             last_gate = "input_limit"
             if not tier["allow_fallback"]:
@@ -526,7 +535,10 @@ async def execute(
         if state == "invalid":
             error = "模型返回的分析不是完整的 JSON"
     except ValueError as exc:
-        if state == "invalid" and str(exc) in {"引文无法在来源中定位", "缺少中文输出", "未知或无效来源"}:
+        if state == "invalid" and str(exc) in {
+            "引文无法在来源中定位", "缺少中文输出", "未知或无效来源", "输出文字格式无效", "分析字段不完整",
+            "评分或实体无效", "缺少可回溯的说法", "事实类型无效", "模型输出含敏感内容",
+        }:
             error = str(exc)
     except (httpx.HTTPError, KeyError, TypeError, AttributeError, OSError):
         pass  # 不持久化带有凭据、请求体或远端原文的异常消息。

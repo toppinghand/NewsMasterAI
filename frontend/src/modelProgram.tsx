@@ -237,6 +237,14 @@ interface Preview {
   max_estimated_usd: number;
   max_usd: number;
   preview_token: string;
+  exclusions?: { event_id: number; reason: string }[];
+  paid_retry?: {
+    event_id: number;
+    revision: number;
+    reason: string;
+    usage_id: number;
+    charged_usd: number;
+  } | null;
 }
 interface Batch {
   id: number;
@@ -276,6 +284,7 @@ export function HistoryPanel({ eventId }: { eventId?: number }) {
     [manual, setManual] = useState(Boolean(eventId)),
     [limit, setLimit] = useState("0.25"),
     [notify, setNotify] = useState(false),
+    [confirmedRetry, setConfirmedRetry] = useState(false),
     [preview, setPreview] = useState<Preview | null>(null);
   const path = eventId
     ? "/analysis/backfills?limit=" + recentTaskLimit
@@ -374,6 +383,7 @@ export function HistoryPanel({ eventId }: { eventId?: number }) {
           onClick={() =>
             cmd.run(async () => {
               setPreview(null);
+              setConfirmedRetry(false);
               setPreview(
                 await api<Preview>(
                   "/analysis/backfills/preview",
@@ -389,29 +399,69 @@ export function HistoryPanel({ eventId }: { eventId?: number }) {
         {preview && (
           <div className="history-preview">
             <strong>
-              {preview.count} 个候选事件 · {preview.model || "暂无可用模型"}
+              {preview.count} 个候选事件{preview.model && " · " + preview.model}
             </strong>
-            <p>
-              预计输入 {preview.estimated_input_tokens} / 输出{" "}
-              {preview.estimated_output_tokens} Token，费用{" "}
-              {money(preview.min_usd, true)} 至{" "}
-              {money(preview.max_estimated_usd, true)}。任务上限{" "}
-              {money(preview.max_usd, true)}。
-            </p>
+            {preview.exclusions?.map((item) => (
+              <p key={item.event_id}>
+                事件 {item.event_id} · {item.reason}
+              </p>
+            ))}
+            {!preview.count && !preview.exclusions?.length && (
+              <p>所选范围内没有符合补分析条件的事件。</p>
+            )}
+            {preview.paid_retry && (
+              <p>
+                事件 {preview.paid_retry.event_id} 第{" "}
+                {preview.paid_retry.revision} 版上次分析失败。
+                {preview.paid_retry.reason}（请求 {preview.paid_retry.usage_id}
+                ，已计费 {money(preview.paid_retry.charged_usd, true)}）
+              </p>
+            )}
+            {preview.count > 0 && (
+              <p>
+                预计输入 {preview.estimated_input_tokens} / 输出{" "}
+                {preview.estimated_output_tokens} Token，费用{" "}
+                {money(preview.min_usd, true)} 至{" "}
+                {money(preview.max_estimated_usd, true)}。任务上限{" "}
+                {money(preview.max_usd, true)}。
+              </p>
+            )}
+            {preview.paid_retry &&
+              preview.count > 0 &&
+              (preview.max_estimated_usd > preview.max_usd ? (
+                <p>任务预算低于本次重试预估上限，请调整后重新预览。</p>
+              ) : (
+                <label className="consent-line">
+                  <input
+                    type="checkbox"
+                    checked={confirmedRetry}
+                    onChange={(e) => setConfirmedRetry(e.currentTarget.checked)}
+                  />
+                  我已核对上次费用，同意本次重试另行计费，最多{" "}
+                  {money(preview.max_estimated_usd, true)}。
+                </label>
+              ))}
             <button
-              disabled={cmd.busy || !preview.count}
+              disabled={
+                cmd.busy ||
+                !preview.count ||
+                (!!preview.paid_retry &&
+                  (!confirmedRetry ||
+                    preview.max_estimated_usd > preview.max_usd))
+              }
               onClick={() =>
                 cmd.run(async () => {
                   await api("/analysis/backfills", "POST", {
                     ...requestBody(),
                     preview_token: preview.preview_token,
+                    confirmed_retry_usage_id: preview.paid_retry?.usage_id,
                   });
                   setPreview(null);
                   tasks.refresh();
                 }, "已授权历史分析任务")
               }
             >
-              授权此批次付费分析
+              {preview.paid_retry ? "确认付费并重试一次" : "授权此批次付费分析"}
             </button>
           </div>
         )}
