@@ -1,4 +1,4 @@
-"""Bounded public-feed transport. Verify and pin each redirect's DNS result."""
+"""Bounded public-feed transport with public DNS and per-hop routing checks."""
 
 import asyncio
 import ipaddress
@@ -13,10 +13,12 @@ from urllib.request import getproxies, proxy_bypass
 
 import httpx
 from .metrics import outbound
+from .news_catalog import CATALOG
 
 MAX_BYTES = 4 * 1024 * 1024
 REDIRECTS = {301, 302, 303, 307, 308}
 TRACKING = {"fbclid", "gclid", "mc_cid", "mc_eid", "igshid", "utm"}
+_PUBLISHER_HOSTS = frozenset(urlsplit(url).hostname for _, url, *_ in CATALOG if url.startswith("https://"))
 _tls = ssl.create_default_context()
 
 
@@ -40,6 +42,18 @@ def proxy_tls(host):
     context.load_default_certs()
     context.origin_hostname = host
     return context
+
+
+def _loopback_proxy(proxy):
+    if not proxy:
+        return False
+    try:
+        p = urlsplit(proxy)
+        if p.scheme not in {"http", "https"} or not p.hostname:
+            return False
+        return p.hostname == "localhost" or ipaddress.ip_address(p.hostname).is_loopback
+    except ValueError:
+        return False
 
 
 def _global(address: str) -> bool:
@@ -125,9 +139,12 @@ async def download(url: str, headers: dict | None = None) -> Download:
     current = url
     for _ in range(5):
         host, ip, _port = await public_target(current)
-        proxy = None if proxy_bypass(host) else getproxies().get(urlsplit(current).scheme)
-        # Connecting to the verified address avoids a second DNS lookup at request time.
-        pinned = httpx.URL(current).copy_with(host=ip)
+        remote = httpx.URL(current)
+        proxy = None if proxy_bypass(host) else getproxies().get(remote.scheme)
+        # A device-configured loopback proxy can route a built-in publisher by
+        # its HTTPS CONNECT name. Custom domains and other proxies stay IP-pinned.
+        domain_tunnel = remote.scheme == "https" and host in _PUBLISHER_HOSTS and _loopback_proxy(proxy)
+        destination = remote.copy_with(host=host if domain_tunnel else ip)
         req_headers = {
             "User-Agent": "NewsMasterAI/1.0 (personal RSS reader)",
             "Accept-Encoding": "gzip, identity",
@@ -139,7 +156,7 @@ async def download(url: str, headers: dict | None = None) -> Download:
         async with (
             outbound("news"),
             httpx.AsyncClient(
-                verify=proxy_tls(host) if proxy else _tls,
+                verify=proxy_tls(host) if proxy and not domain_tunnel else _tls,
                 proxy=proxy,
                 trust_env=False,
                 timeout=httpx.Timeout(14, connect=8),
@@ -147,7 +164,7 @@ async def download(url: str, headers: dict | None = None) -> Download:
             ) as client,
         ):
             async with client.stream(
-                "GET", pinned, headers=req_headers, extensions={"sni_hostname": host}
+                "GET", destination, headers=req_headers, extensions={"sni_hostname": host}
             ) as r:
                 if r.status_code in REDIRECTS:
                     location = r.headers.get("location")

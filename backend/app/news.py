@@ -9,7 +9,7 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.exc import IntegrityError
 
-from . import db, news_related, news_quality, news_edits
+from . import db, news_related, news_quality, news_edits, news_health
 from .workspace import DEFAULTS, SHANGHAI
 from .news_catalog import CHANNELS
 from .news_collect import collect, due_sources as due_sources, sources
@@ -387,6 +387,11 @@ def source_quality(days: int = Query(30, ge=1, le=365)):
     return news_quality.report(days)
 
 
+@router.get("/sources/health")
+def source_health():
+    return news_health.report()
+
+
 Kinds = Literal["official", "media", "wire", "community", "research", "aggregator"]
 
 
@@ -435,10 +440,22 @@ def update_source(source_id: int, data: SourceSettings):
     # Preserve upstream Retry-After when changing frequency or resuming a source.
     cols = ",".join(k + "=?" for k in changes)
     with db.write() as conn:
+        old = db.one(conn, "SELECT enabled FROM sources WHERE id=?", (source_id,))
+        if not old:
+            raise HTTPException(404, "新闻源不存在")
+        if "enabled" in changes and changes["enabled"] != bool(old["enabled"]):
+            conn.exec_driver_sql(
+                """UPDATE source_checks SET state='pending',reason=?,probe_state='none',
+                   next_probe_at=NULL,issue_since=NULL WHERE source_id=?""",
+                ("重新启用，等待采集核验" if changes["enabled"] else "来源已停用", source_id),
+            )
+            if not changes["enabled"]:
+                conn.exec_driver_sql("UPDATE sources SET lease_key=NULL WHERE id=?", (source_id,))
         count = conn.exec_driver_sql(
-            f"""UPDATE sources SET {cols},next_fetch=CASE WHEN last_error LIKE '%HTTP 429%' OR last_error LIKE '%限流%'
+            f"""UPDATE sources SET {cols},next_fetch=CASE WHEN retry_after_until>? OR
+           last_error LIKE '%HTTP 429%' OR last_error LIKE '%限流%' OR last_error='HTTP 503'
            THEN next_fetch ELSE '' END WHERE id=?""",
-            (*changes.values(), source_id),
+            (*changes.values(), db.now(), source_id),
         ).rowcount
         if not count:
             raise HTTPException(404, "新闻源不存在")

@@ -31,6 +31,13 @@ import {
 import { Models } from "./paid";
 import { ConnectionPanel } from "./connections";
 import { SourceQuality, Observations } from "./editorial";
+import {
+  describeFeedError,
+  SourceCheckResult,
+  SourceHealthSummary,
+  type SourceCheck,
+  type SourceHealth,
+} from "./sourceHealth";
 
 const values = (f: HTMLFormElement) => new FormData(f);
 const str = (v: FormData, k: string) => String(v.get(k) ?? "");
@@ -367,11 +374,15 @@ export function Tracking({ keyword }: { keyword: string }) {
 }
 function SourceRow({
   s,
+  check,
+  healthUnavailable,
   run,
   busy,
   reload,
 }: {
   s: Source;
+  check?: SourceCheck;
+  healthUnavailable: boolean;
   run: Mutate;
   busy: boolean;
   reload: () => void;
@@ -418,19 +429,31 @@ function SourceRow({
         )}
       </td>
       <td>
+        <SourceCheckResult
+          enabled={s.enabled}
+          check={check}
+          unavailable={healthUnavailable}
+        />
+      </td>
+      <td>
         {s.last_error ? (
           <>
-            <span className="signal warn">采集异常</span>
-            <small>{s.last_error}</small>
+            <span className="signal warn">上次采集异常</span>
+            <small>
+              {!s.enabled ||
+              (check?.state === "failed" && check.reason.endsWith(s.last_error))
+                ? s.last_error
+                : describeFeedError(s.last_error)}
+            </small>
           </>
         ) : (
           <span className={"signal " + (s.last_success ? "good" : "")}>
-            {s.last_success ? "已连通" : "待验证"}
+            {s.last_success ? "已连通" : "尚无采集记录"}
           </span>
         )}
-        <small>最近成功 {stamp(s.last_success)}</small>
+        {s.last_success && <small>最近连通 {stamp(s.last_success)}</small>}
         {s.last_success && s.last_count != null && (
-          <small>上次返回 {s.last_count} 条</small>
+          <small>最近采集返回 {s.last_count} 条</small>
         )}
       </td>
       <td>
@@ -462,7 +485,9 @@ function SourceRow({
             <Save size={14} />
           </button>
         </form>
-        {s.enabled && s.next_fetch && <small>下次 {stamp(s.next_fetch)}</small>}
+        {s.enabled && s.next_fetch && (
+          <small>下次采集 {stamp(s.next_fetch)}</small>
+        )}
       </td>
       <td>
         <div className="actions">
@@ -490,11 +515,18 @@ function SourceRow({
     </tr>
   );
 }
+const sourceStatusRefresh = () => 60_000;
 export function Sources() {
-  const list = useData<Items<Source>>("/sources"),
+  const list = useData<Items<Source>>("/sources", 0, sourceStatusRefresh),
+    health = useData<SourceHealth>("/sources/health", 0, sourceStatusRefresh),
     cmd = useCommand(),
     [open, setOpen] = useState(false),
     [filter, setFilter] = useState("");
+  const checks = new Map(health.data?.items.map((item) => [item.id, item]));
+  function refresh() {
+    list.refresh();
+    health.refresh();
+  }
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = values(e.currentTarget);
@@ -512,7 +544,7 @@ export function Sources() {
       )
     ) {
       setOpen(false);
-      list.refresh();
+      refresh();
     }
   }
   const shown = list.data?.items.filter((s) =>
@@ -522,13 +554,26 @@ export function Sources() {
     <>
       <Heading
         title="新闻源管理"
-        desc="查看公开订阅源的最近成功时间、失败原因与采集频率。"
+        desc="查看公开订阅源的定时自检结果，调整各来源的采集频率。"
       >
         <button className="primary" onClick={() => setOpen(!open)}>
           <Plus size={15} />
           添加新闻源
         </button>
       </Heading>
+      <Section title="定时自检">
+        {health.error && (
+          <p className="notice bad" role="status">
+            自检状态读取失败。{health.error}
+            {health.data && " · 以下为上次读取的结果。"}
+          </p>
+        )}
+        {health.data ? (
+          <SourceHealthSummary report={health.data} />
+        ) : !health.error ? (
+          <State loading />
+        ) : null}
+      </Section>
       <SourceQuality />
       {cmd.feedback}
       {open && (
@@ -590,23 +635,29 @@ export function Sources() {
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
         />
-        <button disabled={cmd.busy} onClick={list.refresh}>
+        <button disabled={cmd.busy} onClick={refresh}>
           <RefreshCw size={14} />
           刷新状态
         </button>
       </div>
-      {list.error ? (
-        <State error={list.error} retry={list.refresh} />
+      {list.error && list.data && (
+        <p className="notice bad" role="status">
+          来源列表刷新失败，以下为上次读取的采集设置。{list.error}
+        </p>
+      )}
+      {list.error && !list.data ? (
+        <State error={list.error} retry={refresh} />
       ) : !shown ? (
         <State loading />
       ) : !shown.length ? (
-        <State title="没有匹配的来源" />
+        <State title={filter ? "没有匹配的来源" : "尚未添加新闻源"} />
       ) : (
         <div className="table-scroll">
-          <table>
+          <table aria-label="来源状态与采集设置">
             <thead>
               <tr>
                 <th>来源与频道</th>
+                <th>自检结果</th>
                 <th>采集状态</th>
                 <th>间隔（分钟）</th>
                 <th>操作</th>
@@ -617,9 +668,11 @@ export function Sources() {
                 <SourceRow
                   key={s.id + "-" + s.interval_minutes}
                   s={s}
+                  check={checks.get(s.id)}
+                  healthUnavailable={!!health.error}
                   busy={cmd.busy}
                   run={cmd.run}
-                  reload={list.refresh}
+                  reload={refresh}
                 />
               ))}
             </tbody>

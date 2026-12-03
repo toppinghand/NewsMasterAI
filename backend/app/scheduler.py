@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
-from . import briefings, db, first_run, maintenance, observations, workspace as ws
+from . import briefings, db, first_run, maintenance, news_health, observations, workspace as ws
 
 log = logging.getLogger(__name__)
 MAX_QUEUE = 450
@@ -73,6 +73,7 @@ def plan(now=None):
         queued = c.exec_driver_sql(
             "SELECT count(*) FROM jobs WHERE status IN ('running','pending')"
         ).scalar()
+        news_health.sweep(c, now)
         has_articles = (
             c.exec_driver_sql("SELECT 1 FROM articles LIMIT 1").scalar() is not None
         )
@@ -87,10 +88,12 @@ def plan(now=None):
             ws.mark(c, "queue_state", "积压")
             return
         ws.mark(c, "queue_state", "正常")
-        for source_id in sources[:30]:
+        if storage_ok:
+            queued += news_health.arrange(c, now, MAX_QUEUE - queued)
+        for source_id in sources[:min(30, MAX_QUEUE - queued)]:
             data = json.dumps([source_id])
             if not c.exec_driver_sql(
-                "SELECT 1 FROM jobs WHERE kind='collect' AND status IN ('pending','running') AND payload=? LIMIT 1",
+                "SELECT 1 FROM jobs WHERE kind IN ('collect','source_probe') AND status IN ('pending','running') AND payload=? LIMIT 1",
                 (data,),
             ).first():
                 ws.enqueue(
@@ -202,7 +205,7 @@ def claim():
             c,
             f"""SELECT * FROM jobs WHERE {eligible}
           ORDER BY CASE kind WHEN 'alarm' THEN 0 WHEN 'track_notice' THEN 1 WHEN 'digest' THEN 2
-             WHEN 'collect' THEN 3 WHEN 'backup' THEN 4 ELSE 5 END,due_at,id LIMIT 1""",
+             WHEN 'collect' THEN 3 WHEN 'source_probe' THEN 3 WHEN 'backup' THEN 4 ELSE 5 END,due_at,id LIMIT 1""",
             args,
         )
         if not item:
@@ -221,7 +224,9 @@ async def run_job(item):
 
     kind = item["kind"]
     args = json.loads(item["payload"])
-    if kind == "collect":
+    if kind == "source_probe":
+        await news.collect(args[0], probe=True)
+    elif kind == "collect":
         result = await news.collect(args[0])
         if result["status"] in {"error", "failed", "busy"} or (
             result["status"] == "backoff" and result.get("error")
@@ -299,7 +304,7 @@ async def execute(item):
             if not changed or waiting:
                 return
             ws.audit(c, reason, "error" if failure else "warning")
-            if failure and item["kind"] != "alarm":
+            if failure and item["kind"] not in ("alarm", "source_probe"):
                 ws.enqueue(
                     c,
                     f"failed:{item['id']}",

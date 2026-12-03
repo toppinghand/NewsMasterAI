@@ -5,6 +5,7 @@ from io import BytesIO
 import json
 import re
 from datetime import datetime, timezone
+from html import escape
 from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
@@ -62,10 +63,110 @@ def iso(val):
     return dt.astimezone(UTC).isoformat(timespec="seconds")
 
 
+class GitHubReleasePage(HTMLParser):
+    """Read stable announcements from the publisher's latest redirect or filtered public list."""
+
+    def __init__(self, url, latest):
+        super().__init__()
+        path = urlsplit(url)
+        route = re.fullmatch(r"/([^/]+/[^/]+)/releases(?:/tag/(.+))?/?", path.path)
+        if path.hostname != "github.com" or not route or bool(route[2]) != latest:
+            raise ValueError("GitHub 未返回预期的发布页面")
+        self.repo = route[1]
+        self.latest = latest
+        self.rows = []
+        self.card = self._card(url) if latest else None
+        self.filter_verified = False
+        self.embedded = False
+        self.section_depth = self.notes_depth = 0
+        self.title_link = self.release_time_next = False
+
+    def _card(self, url=""):
+        row = {"url": url, "title": "", "notes": [], "published": None, "prerelease": False}
+        self.rows.append(row)
+        return row
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "script":
+            self.embedded = a.get("data-target") == "react-app.embeddedData"
+        if not self.latest and tag == "section":
+            if self.card is not None:
+                self.section_depth += 1
+            elif "data-release-anchor" in a:
+                self.card = self._card()
+                self.section_depth = 1
+        if self.card is None:
+            return
+        if self.notes_depth:
+            self.notes_depth += int(tag == "div")
+            if tag in {"p", "li", "div", "br", "h2", "h3", "h4"}:
+                self.card["notes"].append(" ")
+        elif tag == "div" and a.get("data-test-selector") == "body-content":
+            self.notes_depth = 1
+        elif self.latest and tag == "meta" and a.get("property") == "og:title":
+            title, sep, repo = (a.get("content") or "").removeprefix("Release ").rpartition(" · ")
+            if sep and repo.casefold() == self.repo.casefold():
+                self.card["title"] = title
+        elif not self.latest and tag == "a" and not self.card["url"]:
+            href = a.get("href") or ""
+            if href.casefold().startswith("/" + self.repo.casefold() + "/releases/tag/"):
+                self.card["url"] = "https://github.com" + href
+                self.title_link = True
+        elif tag == "relative-time" and self.release_time_next:
+            self.card["published"] = a.get("datetime")
+            self.release_time_next = False
+
+    def handle_data(self, text):
+        if self.embedded and not self.latest:
+            try:
+                payload = json.loads(text)["payload"]["releasesIndexRoute"]
+                if isinstance(payload, dict) and payload.get("filterPhrase") == "prerelease:false":
+                    self.filter_verified = True
+            except (ValueError, KeyError, TypeError):
+                pass
+        if self.card is None:
+            return
+        if self.notes_depth:
+            self.card["notes"].append(escape(text))
+        elif self.title_link:
+            self.card["title"] += text
+        elif text.strip():
+            if text.strip() == "Pre-release":
+                self.card["prerelease"] = True
+            self.release_time_next = text.strip() == "released this"
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self.embedded = False
+        if tag == "a":
+            self.title_link = False
+        if tag == "div" and self.notes_depth:
+            self.notes_depth -= 1
+        if tag == "section" and self.section_depth:
+            self.section_depth -= 1
+            if not self.section_depth:
+                self.card = None
+                self.notes_depth = 0
+                self.title_link = self.release_time_next = False
+
+    def records(self, data, source_name):
+        self.feed(data.decode("utf-8", errors="replace"))
+        self.close()
+        if not self.latest and not self.filter_verified:
+            raise ValueError("GitHub 页面未确认稳定版过滤条件")
+        prefix = source_name.removeprefix("GitHub · ") + " · "
+        return [
+            (prefix + r["title"], r["url"], "".join(r["notes"]), r["published"], None, "", "")
+            for r in self.rows
+            if r["title"].strip() and r["url"] and not r["prerelease"]
+        ]
+
+
 def parse(data, adapter, url, source_name):
     records = []
     occurrences = {}
-    if adapter == "rss":
+    if adapter in {"rss", "github_commits_atom"}:
         # Never pass a URL or local path to feedparser. Only the verified bytes are parsed.
         parsed = feedparser.parse(BytesIO(data))
         if not parsed.get("version") or (parsed.bozo and not parsed.entries):
@@ -74,6 +175,16 @@ def parse(data, adapter, url, source_name):
             content = (e.get("content") or [{}])[0].get("value", "")
             title = e.get("title")
             summary = e.get("summary") or content
+            if adapter == "github_commits_atom":
+                repo = "/".join(urlsplit(url).path.strip("/").split("/")[:2])
+                link = urlsplit(e.get("link") or "")
+                if (
+                    not title
+                    or link.hostname != "github.com"
+                    or not re.fullmatch("/" + re.escape(repo) + r"/commit/[0-9a-f]{40,64}", link.path, re.I)
+                ):
+                    continue
+                title = source_name.removeprefix("GitHub · ") + " · " + title
             author = e.get("author", "")
             if (
                 e.get("ev_startdate")
@@ -87,12 +198,14 @@ def parse(data, adapter, url, source_name):
                     title,
                     e.get("link") or "",
                     summary,
-                    e.get("published_parsed"),
+                    dict.get(e, "published_parsed"),
                     dict.get(e, "updated_parsed"),
                     author,
                     content,
                 )
             )
+    elif adapter in {"github_stable_list", "github_latest"}:
+        records = GitHubReleasePage(url, adapter == "github_latest").records(data, source_name)
     elif adapter in ("release", "commits", "gdelt", "hn"):
         try:
             doc = json.loads(data)

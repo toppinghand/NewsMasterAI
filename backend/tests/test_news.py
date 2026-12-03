@@ -283,8 +283,8 @@ def test_fetch_429_recovery_empty_and_replay(archive, monkeypatch):
     first = asyncio.run(news.collect(1))
     assert first["status"] == "failed" and first["error"] == "HTTP 429"
     assert asyncio.run(news.collect(1, force=True))["status"] == "backoff"
-    with db.write() as c:
-        c.exec_driver_sql("UPDATE sources SET next_fetch='' WHERE id=1")
+    # Continue at the real retry deadline rather than bypassing the stored upstream hold.
+    monkeypatch.setattr(db, "now", lambda: first["retry_at"])
 
     async def broken(*args):
         raise TimeoutError()

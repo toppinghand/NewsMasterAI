@@ -79,7 +79,13 @@ def evidence(kind, title, summary=""):
 
 
 def announced(article, adapter, kind):
-    if kind == "official" and (adapter in {"release", "anthropic", "deepseek_changes"}):
+    if kind == "official" and adapter in {
+        "release",
+        "github_latest",
+        "github_stable_list",
+        "anthropic",
+        "deepseek_changes",
+    }:
         return article["published_at"]
     return None
 

@@ -1,6 +1,7 @@
 """Per-source fetch leases, validators, bounded retries, and recoverable feed failures."""
 
 import asyncio
+from math import ceil
 import uuid
 from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -8,7 +9,7 @@ from email.utils import parsedate_to_datetime
 import httpx
 from fastapi import HTTPException
 
-from . import db
+from . import db, news_health
 from .news_net import download
 from .news_parse import parse, iso, plain
 from .news_press import xinhua_meta
@@ -33,7 +34,7 @@ def due_sources():
         return [
             r[0]
             for r in conn.exec_driver_sql(
-                """SELECT id FROM sources WHERE enabled=1 AND next_fetch<=?
+                """SELECT id FROM sources WHERE enabled=1 AND max(next_fetch,coalesce(retry_after_until,''))<=?
              AND (lease_until IS NULL OR lease_until<=?) ORDER BY next_fetch,id""",
                 (stamp, stamp),
             )
@@ -41,7 +42,13 @@ def due_sources():
 
 
 def _after(seconds):
-    return (datetime.now(UTC) + timedelta(seconds=seconds)).isoformat(timespec="seconds")
+    now = datetime.now(UTC)
+    # Keep arbitrarily long upstream holds representable by SQLite and scheduler retry timestamps.
+    limit = (datetime(9998, 1, 1, tzinfo=UTC) - now).days * 86400
+    until = now + timedelta(seconds=min(seconds, limit))
+    if until.microsecond:
+        until = until.replace(microsecond=0) + timedelta(seconds=1)
+    return until.isoformat(timespec="seconds")
 
 
 def _retry_after(value):
@@ -51,7 +58,7 @@ def _retry_after(value):
         return max(0, int(value))
     except ValueError:
         try:
-            return max(0, int((parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()))
+            return max(0, ceil((parsedate_to_datetime(value) - datetime.now(UTC)).total_seconds()))
         except (ValueError, TypeError, OverflowError):
             return 0
 
@@ -71,7 +78,7 @@ def next_poll(conn, source, count_changed):
     return _after(seconds if count_changed or priority_feed else seconds * 2)
 
 
-def _commit(source, records, reply, key):
+def _commit(source, records, reply, key, probe=False):
     stats = {"status": "ok", "items": len(records), "added": 0, "updated": 0, "event_ids": []}
     with db.write() as conn:
         current = db.one(
@@ -92,7 +99,8 @@ def _commit(source, records, reply, key):
         next_check = next_poll(conn, source, stats["added"] or stats["updated"])
         conn.exec_driver_sql(
             """UPDATE sources SET last_success=?,last_count=?,last_error='',failures=0,
-          next_fetch=?,etag=?,modified=?,lease_until=NULL,lease_key=NULL WHERE id=? AND lease_key=?""",
+          next_fetch=?,etag=?,modified=?,lease_until=NULL,lease_key=NULL,retry_after_until=NULL
+          WHERE id=? AND lease_key=?""",
             (
                 db.now(),
                 len(records),
@@ -103,6 +111,7 @@ def _commit(source, records, reply, key):
                 key,
             ),
         )
+        news_health.record_result(conn, source["id"], probe=probe)
     return stats
 
 
@@ -131,7 +140,7 @@ async def _xinhua_metadata(records):
         )
 
 
-async def collect(source_id: int, force=False):
+async def collect(source_id: int, force=False, *, probe=False):
     stamp = db.now()
     key = uuid.uuid4().hex
     stats = {"items": 0, "added": 0, "updated": 0}
@@ -141,15 +150,23 @@ async def collect(source_id: int, force=False):
             raise HTTPException(404, "新闻源不存在")
         if not source["enabled"]:
             return {**stats, "status": "paused"}
+        if probe and not conn.exec_driver_sql(
+            "SELECT 1 FROM source_checks WHERE source_id=? AND state IN ('failed','stale') AND probe_state='queued'",
+            (source_id,),
+        ).first():
+            return {**stats, "status": "superseded"}
         if source["lease_until"] and source["lease_until"] > stamp:
             return {**stats, "status": "busy", "retry_at": source["lease_until"]}
-        if source["next_fetch"] > stamp and (
-            not force or "HTTP 429" in source["last_error"] or "限流" in source["last_error"]
+        deadline = max(source["next_fetch"], source["retry_after_until"] or "")
+        if deadline > stamp and (
+            not force or (source["retry_after_until"] or "") > stamp
+            or "HTTP 429" in source["last_error"] or "限流" in source["last_error"]
+            or source["last_error"] == "HTTP 503"
         ):
             return {
                 **stats,
                 "status": "backoff",
-                "retry_at": source["next_fetch"],
+                "retry_at": deadline,
                 "error": source["last_error"],
             }
         conn.exec_driver_sql(
@@ -170,12 +187,13 @@ async def collect(source_id: int, force=False):
             with db.write() as conn:
                 changed = conn.exec_driver_sql(
                     """UPDATE sources SET last_success=?,last_error='',failures=0,next_fetch=?,
-                    lease_until=NULL,lease_key=NULL WHERE id=? AND lease_key=?""",
+                    lease_until=NULL,lease_key=NULL,retry_after_until=NULL WHERE id=? AND lease_key=? AND enabled=1""",
                     (db.now(), next_poll(conn, source, False), source_id, key),
                 ).rowcount
                 if changed:
+                    news_health.record_result(conn, source_id, probe=probe)
                     observe(conn, source_id, True, True)
-            return {**stats, "status": "unchanged"}
+            return {**stats, "status": "unchanged" if changed else "paused"}
         if reply.status != 200:
             retry = _retry_after(reply.headers.get("retry-after"))
             if reply.status == 403 and reply.headers.get("x-ratelimit-remaining") == "0":
@@ -189,7 +207,8 @@ async def collect(source_id: int, force=False):
         )
         if source["adapter"] == "xinhua":
             await _xinhua_metadata(records)
-        return await asyncio.to_thread(_commit, source, records, reply, key)
+        # Verification replaces a due collection, so retain new reports from the same response.
+        return await asyncio.to_thread(_commit, source, records, reply, key, probe)
     except (httpx.HTTPError, OSError, ValueError, TimeoutError) as exc:
         # Never echo untrusted body text, request credentials or proxy configuration.
         if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
@@ -200,22 +219,35 @@ async def collect(source_id: int, force=False):
             reason = type(exc).__name__ + "：连接、代理或 TLS 验证失败"
         failures = min(20, source["failures"] + 1)
         delay = max(
-            min(21600, max(60, source["interval_minutes"] * 30) * 2 ** min(failures, 8)), min(retry, 2592000)
+            min(21600, max(60, source["interval_minutes"] * 30) * 2 ** min(failures, 8)), retry
         )
         if reason in ("HTTP 404", "HTTP 410") and failures >= 2:
             delay = max(delay, 86400)
-        retry_at = _after(delay)
+        hold = _after(retry) if retry else None
+        retry_at = max(_after(delay), hold or "")
         with db.write() as conn:
             changed = conn.exec_driver_sql(
-                """UPDATE sources SET failures=?,last_error=?,next_fetch=?,lease_until=NULL,lease_key=NULL
-              WHERE id=? AND lease_key=?""",
-                (failures, reason, retry_at, source_id, key),
+                """UPDATE sources SET failures=?,last_error=?,next_fetch=?,retry_after_until=?,
+                   lease_until=NULL,lease_key=NULL WHERE id=? AND lease_key=? AND enabled=1""",
+                (failures, reason, retry_at, hold, source_id, key),
             ).rowcount
-            if changed:
-                observe(conn, source_id)
-            conn.exec_driver_sql(
-                """UPDATE sources SET next_fetch=min(next_fetch,?) WHERE name=? AND enabled=1
-              AND failures=0 AND (last_success IS NULL OR julianday(last_success)<julianday('now')-interval_minutes/1440.0)""",
-                (db.now(), source["fallback"]),
-            )
+            if not changed:
+                # A paused/re-enabled source may receive the reply to its old request. Discard its
+                # content, but still honour any explicit hold for the same subscription endpoint.
+                if hold or reason == "HTTP 429" or "限流" in reason:
+                    conn.exec_driver_sql(
+                        """UPDATE sources SET retry_after_until=max(coalesce(retry_after_until,''),?),
+                           next_fetch=max(next_fetch,?) WHERE id=? AND url=?""",
+                        (hold or retry_at, retry_at, source_id, source["url"]),
+                    )
+                return {**stats, "status": "paused"}
+            news_health.record_result(conn, source_id, error=reason, retry_at=retry_at, probe=probe)
+            observe(conn, source_id)
+            if not probe:
+                conn.exec_driver_sql(
+                    """UPDATE sources SET next_fetch=min(next_fetch,?) WHERE name=? AND enabled=1
+                  AND failures=0 AND coalesce(retry_after_until,'')<=?
+                  AND (last_success IS NULL OR julianday(last_success)<julianday('now')-interval_minutes/1440.0)""",
+                    (db.now(), source["fallback"], db.now()),
+                )
         return {**stats, "status": "failed", "error": reason, "retry_at": retry_at}

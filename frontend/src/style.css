@@ -1187,6 +1187,17 @@ td input[type="number"] {
   margin-top: 3px;
   overflow-wrap: anywhere;
 }
+.source-check-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.source-check-counts strong {
+  color: var(--ink);
+}
 .usage {
   padding: 0;
 }

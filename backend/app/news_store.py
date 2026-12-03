@@ -5,7 +5,7 @@ import re
 from datetime import datetime, timedelta, timezone
 
 from . import db
-from .news_catalog import CATALOG
+from .news_catalog import CATALOG, LEGACY_GITHUB_ROUTES
 from .news_disasters import incident
 from .news_language import (
     RUMOR,
@@ -19,7 +19,7 @@ from .news_language import (
     words,
 )
 from .news_parse import agency
-from . import news_quality, news_edits
+from . import news_quality, news_edits, news_health
 from . import news_facts, news_lexical
 
 UTC = timezone.utc
@@ -80,10 +80,38 @@ def dump(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def _migrate_github_sources(conn):
+    for name, url, _, _, _, adapter, _ in CATALOG:
+        if name not in LEGACY_GITHUB_ROUTES:
+            continue
+        repo = "/".join(url.removeprefix("https://github.com/").split("/")[:2])
+        for path in LEGACY_GITHUB_ROUTES[name]:
+            previous = f"https://api.github.com/repos/{repo}/{path}"
+            legacy_adapter = "commits" if path.startswith("commits") else "release"
+            changed = conn.exec_driver_sql(
+                """UPDATE sources SET url=?,adapter=?,etag='',modified='',lease_key=NULL,lease_until=NULL,
+                last_error=CASE WHEN last_error LIKE 'HTTP 429%' OR last_error LIKE 'HTTP 403%'
+                  THEN last_error || '（旧 GitHub REST 入口；新订阅待退避结束后复核）' ELSE last_error END
+                WHERE name=? AND url=? AND adapter=? AND NOT EXISTS(SELECT 1 FROM sources WHERE url=?)
+                RETURNING id""", (url, adapter, name, previous, legacy_adapter, url),
+            ).scalar()
+            if changed and legacy_adapter == "release":
+                # Markdown and rendered notes describe the same previously archived release.
+                conn.exec_driver_sql("UPDATE articles SET github_notes_baseline='' WHERE source_id=?", (changed,))
+
+
 def init():
     with db.write() as conn:
         for sql in DDL:
             conn.exec_driver_sql(sql)
+        for sql in news_health.DDL:
+            conn.exec_driver_sql(sql)
+        if "retry_after_until" not in {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(sources)")}:
+            conn.exec_driver_sql("ALTER TABLE sources ADD COLUMN retry_after_until TEXT")
+            # Earlier versions stored a server hold only in next_fetch; an edit must not shorten it.
+            conn.exec_driver_sql("""UPDATE sources SET retry_after_until=next_fetch WHERE next_fetch!=''
+               AND (last_error LIKE 'HTTP 429%' OR last_error LIKE 'HTTP 403%' OR last_error LIKE '%限流%'
+               OR last_error='HTTP 503')""")
         conn.exec_driver_sql(news_quality.DDL)
         for sql in news_edits.DDL:
             conn.exec_driver_sql(sql)
@@ -92,6 +120,8 @@ def init():
            (SELECT 1 FROM article_feeds f WHERE f.article_id=a.id AND f.source_id=a.source_id)""")
         for tab in ("articles", "events"):
             existing = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(" + tab + ")")}
+            if tab == "articles" and "github_notes_baseline" not in existing:
+                conn.exec_driver_sql("ALTER TABLE articles ADD COLUMN github_notes_baseline TEXT")
             if tab == "articles" and "occurred_at" not in existing:
                 conn.exec_driver_sql("ALTER TABLE articles ADD COLUMN occurred_at TEXT")
                 conn.exec_driver_sql("""UPDATE articles SET occurred_at=(SELECT e.occurred_at FROM events e WHERE e.origin_url=articles.url)
@@ -100,9 +130,9 @@ def init():
                 conn.exec_driver_sql(
                     "ALTER TABLE " + tab + " ADD COLUMN published_precision TEXT NOT NULL DEFAULT 'instant'"
                 )
-        conn.exec_driver_sql("""UPDATE sources SET url='https://api.github.com/repos/openai/codex/releases/latest',
-          etag='',modified='',next_fetch='' WHERE name='GitHub · Codex'
-          AND url='https://api.github.com/repos/openai/codex/releases?per_page=12'""")
+        if not conn.exec_driver_sql("SELECT 1 FROM news_index_meta WHERE version=8").scalar():
+            _migrate_github_sources(conn)
+            conn.exec_driver_sql("INSERT INTO news_index_meta VALUES(8)")
         conn.exec_driver_sql(
             """INSERT OR IGNORE INTO sources(name,url,channel,kind,interval_minutes,adapter,fallback)
                               VALUES(?,?,?,?,?,?,?)""",
@@ -411,6 +441,18 @@ def ingest(conn, source, a, collected=None):
             "INSERT OR IGNORE INTO article_feeds VALUES(?,?,?)", (old["id"], source["id"], collected)
         )
         return "unchanged", old["event_id"]
+    if old and source["adapter"] == "github_commits_atom":
+        # A commit URL is immutable. Keep the archived REST commit date on a replay.
+        return "unchanged", old["event_id"]
+    if old and old["github_notes_baseline"] is not None and source["adapter"] in {"github_stable_list", "github_latest"}:
+        signature = fingerprint(a["title"] + "\n" + a["summary"])
+        previous = old["github_notes_baseline"]
+        if previous == "":
+            conn.exec_driver_sql("UPDATE articles SET github_notes_baseline=? WHERE id=?", (signature, old["id"]))
+        if previous in ("", signature):
+            return "unchanged", old["event_id"]
+        # An actual change since the first HTML observation can now produce a normal revision.
+        conn.exec_driver_sql("UPDATE articles SET github_notes_baseline=NULL WHERE id=?", (old["id"],))
     # An undated or older replay must not roll back a revision explicitly dated by the publisher.
     if (
         old
