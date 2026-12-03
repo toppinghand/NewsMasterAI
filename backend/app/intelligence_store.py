@@ -160,9 +160,11 @@ def init():
         notice_columns = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(notifications)")}
         if "device_confirmed_at" not in notice_columns:
             conn.exec_driver_sql("ALTER TABLE notifications ADD COLUMN device_confirmed_at TEXT")
-        for field in ("dispatch_identity", "requested_at"):
+        for field in ("dispatch_identity", "requested_at", "copy_kind", "chinese_deadline"):
             if field not in notice_columns:
                 conn.exec_driver_sql(f"ALTER TABLE notifications ADD COLUMN {field} TEXT")
+        if "grouped_into" not in notice_columns:
+            conn.exec_driver_sql("ALTER TABLE notifications ADD COLUMN grouped_into INTEGER")
         if "provenance" not in {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(ai_analyses)")}:
             conn.exec_driver_sql(
                 "ALTER TABLE ai_analyses ADD COLUMN provenance TEXT NOT NULL DEFAULT 'legacy'"
@@ -457,9 +459,10 @@ def budget_view():
 class Gate(Exception):
     """预算/幂等状态的正常分支。"""
 
-    def __init__(self, reason, retry_after_seconds=0):
+    def __init__(self, reason, retry_after_seconds=0, *, previous_error=""):
         super().__init__(reason)
         self.retry_after_seconds = retry_after_seconds
+        self.previous_error = previous_error
 
 
 def reserve(
@@ -501,11 +504,15 @@ def reserve(
         and digest_id <= (current["digest_watermark"] or 0)
     ):
         raise Gate("before_activation")
-    attempts = db.rows(conn, "SELECT status,model FROM api_usage WHERE work_key=?", (work_key,))
-    if any(a["status"] not in ("retryable", "incompatible") for a in attempts) or len(attempts) >= 3:
+    attempts = db.rows(conn, "SELECT status,model,error FROM api_usage WHERE work_key=? ORDER BY id", (work_key,))
+    if any(a["status"] not in ("retryable", "incompatible") for a in attempts):
         metrics.count("duplicate_analysis")
         raise Gate("already_processed")
-    if sum(a["status"] == "retryable" and a["model"] == model for a in attempts) > tier_settings["retries"]:
+    retry_errors = [a for a in attempts if a["status"] == "retryable"]
+    if len(attempts) >= 3 or sum(a["model"] == model for a in retry_errors) > tier_settings["retries"]:
+        if retry_errors and job_kind != "test":
+            raise Gate("retries_exhausted", previous_error=retry_errors[-1]["error"])
+        metrics.count("duplicate_analysis")
         raise Gate("already_processed")
     if any(a["status"] == "incompatible" and a["model"] == model for a in attempts):
         raise Gate("incompatible")

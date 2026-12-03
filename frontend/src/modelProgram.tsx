@@ -99,7 +99,7 @@ export function RecommendationsPanel({
                     {t.cached_price > 0
                       ? money(t.cached_price, true)
                       : "待核实"}{" "}
-                    · 每日最多 {t.daily_limit} 条
+                    · 方案建议每日调用上限 {t.daily_limit} 次
                   </small>
                   {d.capabilities[t.model] && (
                     <p className="hint">

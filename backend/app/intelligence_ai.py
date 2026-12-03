@@ -15,6 +15,8 @@ from . import intelligence_transport as transport
 
 KINDS = ["confirmed", "reported", "viewpoint", "inference", "rumor", "question"]
 CONNECTION_FAILURE = "未能连接模型服务"
+RATE_LIMIT_FAILURE = "服务端限流 HTTP 429"
+PUBLIC_RETRY_ERRORS = (CONNECTION_FAILURE, RATE_LIMIT_FAILURE)
 EVENT_MODES = {
     1: "翻译标题并简明摘要、分类和评估重要性。用有引文的说法提取核心事实。",
     2: "按来源对比各方的一致之处与分歧，解释有材料支持的背景。将可能影响标为推断，将未核实问题单列。",
@@ -64,10 +66,13 @@ def event_material(event_id, conn=None):
         with db.read() as reader:
             return event_material(event_id, reader)
     event = db.one(conn, "SELECT * FROM events WHERE id=?", (event_id,))
+    columns = {r[1] for r in conn.exec_driver_sql("PRAGMA table_info(articles)")}
+    precision = "a.published_precision" if "published_precision" in columns else "NULL"
     articles = (
         db.rows(
             conn,
-            """SELECT a.id,a.title,a.url,a.summary,a.published_at,a.updated_at,s.name,s.kind
+            f"""SELECT a.id,a.title,a.url,a.summary,a.published_at,a.updated_at,s.name,s.kind,
+        {precision} AS published_precision
         FROM articles a JOIN sources s ON s.id=a.source_id WHERE a.event_id=?
         ORDER BY coalesce(a.updated_at,a.published_at) DESC, a.id DESC LIMIT 12""",
             (event_id,),
@@ -354,6 +359,9 @@ async def analyze(
             last_gate = str(reason)
             if last_gate in ("cooldown", "concurrency"):
                 return {"status": last_gate, "retry_after_seconds": reason.retry_after_seconds}
+            if last_gate == "retries_exhausted":
+                error = reason.previous_error if reason.previous_error in PUBLIC_RETRY_ERRORS else ""
+                return {"status": last_gate, "error": error}
             if last_gate in ("already_processed", "disabled", "batch_paused") or not tier["allow_fallback"]:
                 break
             continue
@@ -448,7 +456,7 @@ async def execute(
             if isinstance(detail, dict) and (detail.get("code") in codes or detail.get("type") in codes):
                 state, actual, error = "quota_exhausted", 0, "平台报告额度不足；请对账后再启用"
             else:
-                state, actual, error = "retryable", 0, "服务端限流 HTTP 429"
+                state, actual, error = "retryable", 0, RATE_LIMIT_FAILURE
                 retry_delay = retry_wait(res.headers.get("retry-after", ""))
         elif res.status_code in (400, 401, 403, 404, 413, 422):
             state, actual, error = "rejected", 0, f"服务端拒绝请求 HTTP {res.status_code}"

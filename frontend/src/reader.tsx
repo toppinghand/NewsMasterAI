@@ -667,6 +667,8 @@ export function DigestEvent({
 }
 interface AnalysisStatus {
   state: string;
+  reason?: string;
+  job_id?: number;
   label: string;
   detail: string;
   revision: number;
@@ -906,6 +908,16 @@ export function Detail({ id, tab }: { id: number; tab: string }) {
                 <State loading />
               ) : latest.length ? (
                 <AnalysisEntries items={latest} />
+              ) : status.data?.state === "budget_paused" ? (
+                status.data.reason === "daily_limit" ? (
+                  <a href="#/settings">查看模型的每日调用上限</a>
+                ) : (
+                  <a href="#/budget">查看费用中心</a>
+                )
+              ) : status.data?.job_id ? (
+                <a href={"#" + address("/ops", { job: status.data.job_id })}>
+                  查看任务记录
+                </a>
               ) : (
                 <p className="subtle">
                   当前进展尚无 AI 分析。可在模型设置查看配置和授权状态。

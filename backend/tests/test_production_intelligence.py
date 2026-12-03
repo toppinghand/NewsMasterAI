@@ -52,6 +52,39 @@ def test_official_recommendation_is_zero_cost_and_account_specific(isolated, mon
     assert not api.get_models()["enabled"] and not api.get_models()["verified_models"]
 
 
+def test_model_daily_usage_counts_reserved_retries_and_separate_briefings(isolated, monkeypatch):
+    today = ledger.local_today()
+    midnight = ledger.utc_midnight(today)
+    yesterday = ledger.utc_midnight(today - timedelta(days=1))
+    with db.write() as conn:
+        cfg = ledger.settings(conn, "models")
+        for tier, limit in zip(cfg["tiers"], (450, 40, 12)):
+            tier["daily_limit"] = limit
+        ledger.save(conn, "models", cfg, ["tiers"])
+        conn.exec_driver_sql(
+            """INSERT INTO api_usage(work_key,model,tier,job_kind,created_at,status,estimated_micros)
+               VALUES('fixture','model',?,?,?,?,1)""",
+            [(1, "event", yesterday, "settled"), (1, "event", midnight, "retryable"),
+             (1, "event", midnight, "settled"), (1, "digest", midnight, "reserved"),
+             (3, "history", midnight, "reserved"), (3, "test", midnight, "incompatible"),
+             (3, "digest", midnight, "settled")],
+        )
+    assert api.get_models()["daily_usage"] == {
+        "date": today.isoformat(), "tiers": [
+            {"tier": 1, "used": 3, "limit": 450}, {"tier": 2, "used": 0, "limit": 40},
+            {"tier": 3, "used": 2, "limit": 12, "digest": {"used": 1, "limit": 2}},
+        ],
+    }
+    with db.write() as conn:
+        cfg["tiers"][2]["daily_limit"] = 1
+        ledger.save(conn, "models", cfg, ["tiers"])
+    monkeypatch.setattr(ledger, "local_today", lambda: today + timedelta(days=1))
+    next_day = api.get_models()["daily_usage"]
+    assert next_day["date"] == (today + timedelta(days=1)).isoformat()
+    assert [row["used"] for row in next_day["tiers"]] == [0, 0, 0]
+    assert next_day["tiers"][2]["digest"] == {"used": 0, "limit": 1}
+
+
 def test_fallback_documentation_repricing_and_unknown_capability(isolated, monkeypatch):
     visible(monkeypatch, ["gpt-6.1-terra", "unpriced"])
     assert len(api.recommendations()["notes"]) == 3

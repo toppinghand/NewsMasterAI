@@ -10,11 +10,15 @@ from . import credentials, db, metrics, workspace
 router = APIRouter()
 DEFAULT_PROGRESS = {"step": 1, "completed": False, "dismissed": False}
 BUDGET_STATES = {
-    "budget",
-    "daily_budget",
-    "daily_limit",
-    "batch_budget",
-    "quota_exhausted",
+    "budget": ("周期可用预算不足", "本机账期的可用金额未能覆盖这次请求的预估费用。"),
+    "daily_budget": ("今日常规预算不足", "今天分配给常规分析的美元预算未能覆盖这次请求。"),
+    "daily_limit": (
+        "模型每日调用次数已达上限",
+        "这次分析可用的模型已用完当日调用次数。次数按北京时间每天零点重新计算。"
+        "要分析这篇报道，可在有剩余次数时展开下方“按需分析此事件”。",
+    ),
+    "batch_budget": ("本批任务预算不足", "这次请求的预估费用将超过该批历史分析任务的预算上限。"),
+    "quota_exhausted": ("平台报告 API 额度不足", "模型服务商返回了额度不足，请核对平台账户余额和账单。"),
 }
 
 
@@ -61,7 +65,7 @@ def note(event_id, revision, result):
     if not result or not revision:
         return
     state = result.get("status")
-    if state not in BUDGET_STATES | {
+    if state not in BUDGET_STATES.keys() | {
         "disabled",
         "stale",
         "unconfigured",
@@ -153,12 +157,6 @@ def analysis_status(event_id: int):
             "SELECT state FROM analysis_decisions WHERE event_id=? AND revision=?",
             (event_id, rev),
         ).scalar()
-        if decision in BUDGET_STATES:
-            return _result(
-                "budget_paused",
-                "因预算或日限暂停",
-                "当前版本保留了采集与本地分析，可以到费用中心查看额度。",
-            )
         pending = c.exec_driver_sql(
             """SELECT kind FROM jobs WHERE kind IN ('analysis_only','event') AND
             status IN ('pending','running') AND json_extract(payload,'$[0]')=?
@@ -171,6 +169,22 @@ def analysis_status(event_id: int):
             return _result(
                 "waiting", "等待 AI 分析", "当前版本在队列中或等待服务重试。"
             )
+        if decision in BUDGET_STATES:
+            label, detail = BUDGET_STATES[decision]
+            return {**_result("budget_paused", label, detail), "reason": decision}
+        job = db.one(
+            c,
+            """SELECT id FROM jobs WHERE status='failed' AND
+            (job_key=? OR (kind='analysis_only' AND json_extract(payload,'$[0]')=?
+                AND json_extract(payload,'$[2]')=?))
+            ORDER BY id DESC LIMIT 1""",
+            (f"event:{event_id}:{rev}", event_id, rev),
+        )
+        if job:
+            detail = f"任务 {job['id']} 已停止。可在系统运维查看该任务的原因。"
+            if usage and usage["status"] == "retryable":
+                detail = "最近一次模型请求暂时失败。" + detail
+            return {**_result("failed", "分析任务已停止", detail), "job_id": job["id"]}
         return _result(
             "local", "本地处理", "标题和摘要来自报道；分类、评分及聚类由本地规则完成。"
         )

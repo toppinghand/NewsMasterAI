@@ -277,8 +277,7 @@ async def process(event_id, batch_id, revision):
         from .intelligence import analyze_material, RetryLater
 
         result = await analyze_material(event, rows, batch_id=batch_id)
-        if result["status"] in ("retryable", "cooldown", "concurrency"):
-            raise RetryLater(result.get("retry_after_seconds", 120))
+        RetryLater.check(result)
     with db.write() as conn:
         state = result["status"]
         if state in (

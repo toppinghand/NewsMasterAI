@@ -251,8 +251,16 @@ def test_provenance_survives_restart_and_revision(operator):
         rev = c.exec_driver_sql(
             "SELECT revision FROM events WHERE id=?", (eid,)
         ).scalar()
-    first_run.note(eid, rev, {"status": "daily_budget"})
-    assert operator.get(path).json()["state"] == "budget_paused"
+    for reason, label in (
+        ("budget", "周期可用预算不足"),
+        ("daily_budget", "今日常规预算不足"),
+        ("batch_budget", "本批任务预算不足"),
+        ("quota_exhausted", "平台报告 API 额度不足"),
+        ("daily_limit", "模型每日调用次数已达上限"),
+    ):
+        first_run.note(eid, rev, {"status": reason})
+        result = operator.get(path).json()
+        assert (result["state"], result["reason"], result["label"]) == ("budget_paused", reason, label)
     with db.write() as c:
         c.exec_driver_sql(
             """INSERT INTO ai_analyses(work_key,event_id,revision,tier,model,result_json,sources_json,created_at)
@@ -269,6 +277,14 @@ def test_provenance_survives_restart_and_revision(operator):
         c.exec_driver_sql("UPDATE events SET revision=revision+1 WHERE id=?", (eid,))
     updated = operator.get(path).json()
     assert updated["revision"] == rev + 1 and updated["analysis_id"] is None
+    with db.write() as c:
+        job_id = c.exec_driver_sql(
+            """INSERT INTO jobs(job_key,kind,payload,status,attempts,due_at,created_at)
+            VALUES(?,'event',?,'failed',4,?,?)""",
+            (f"event:{eid}:{rev + 1}", f"[{eid},{rev + 1}]", db.now(), db.now()),
+        ).lastrowid
+    failure = operator.get(path).json()
+    assert failure["state"] == "failed" and failure["job_id"] == job_id
 
 
 def test_recent_task_limit_keeps_older_history(operator):

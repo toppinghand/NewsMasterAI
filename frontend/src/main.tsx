@@ -151,12 +151,15 @@ function Shell() {
   else if (/^\/digests(?:\/\d+)?$/.test(path))
     page = <Digests selected={Number(path.split("/")[2]) || 0} />;
   else if (path === "/tracking") {
-    const keyword = (params.get("keyword") || "").trim().slice(0, 80);
-    page = <Tracking key={keyword} keyword={keyword} />;
+    const ruleId = params.get("rule");
+    const keyword =
+      ruleId === null ? (params.get("keyword") || "").trim().slice(0, 80) : "";
+    page = <Tracking key={route.hash} keyword={keyword} ruleId={ruleId} />;
   } else if (path === "/sources") page = <Sources />;
   else if (path === "/budget") page = <BudgetPage />;
   else if (path === "/notifications") page = <Notifications />;
-  else if (path === "/ops") page = <Operations />;
+  else if (path === "/ops")
+    page = <Operations key={route.hash} job={params.get("job") || ""} />;
   else if (path === "/settings") page = <Settings />;
   else
     page = (

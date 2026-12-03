@@ -10,6 +10,7 @@ import { BillingInsights } from "./billing";
 import { BudgetRenewal, type Renewal } from "./renewal";
 import {
   api,
+  beijingDate,
   Heading,
   money,
   safeUrl,
@@ -484,6 +485,15 @@ export interface ModelConfig {
   tiers: Tier[];
   verified_models: string[];
   verified_at?: string;
+  daily_usage?: {
+    date: string;
+    tiers: {
+      tier: number;
+      used: number;
+      limit: number;
+      digest?: { used: number; limit: number };
+    }[];
+  };
   generation_trials?: {
     model: string;
     reasoning: string;
@@ -507,12 +517,47 @@ const costs: Record<
   cached_price: "缓存输入单价",
   output_price: "输出单价",
   max_output_tokens: "最大输出 Token",
-  daily_limit: "每日事件上限",
+  daily_limit: "每日调用上限",
   max_input_tokens: "最大输入 Token",
   timeout_seconds: "请求超时（秒）",
   retries: "明确未计费时的重试次数",
   concurrency: "并发上限",
 };
+function DailyModelUsage({
+  usage,
+  tier,
+}: {
+  usage: ModelConfig["daily_usage"];
+  tier: number;
+}) {
+  const row =
+    usage?.date === beijingDate(Date.now())
+      ? usage.tiers.find((item) => item.tier === tier)
+      : undefined;
+  const count = (n: number, limit: number) =>
+    `${n} / ${limit} 次${n >= limit ? "（已达上限）" : ""}`;
+  return (
+    <small id={"daily-usage-" + tier}>
+      {row ? (
+        <>
+          {tier === 3 ? "今日非简报" : "今日已登记"}{" "}
+          {count(row.used, row.limit)}
+          {tier === 3 && (
+            <>
+              <br />
+              简报单独计数{" "}
+              {row.digest
+                ? count(row.digest.used, row.digest.limit)
+                : "尚未读取"}
+            </>
+          )}
+        </>
+      ) : (
+        "今日调用次数尚未读取"
+      )}
+    </small>
+  );
+}
 function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
   const cmd = useCommand();
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -574,11 +619,16 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
           </button>
         </div>
         <details className="panel">
-          <summary>手动配置与价格核对</summary>
+          <summary>
+            <span>手动配置与价格核对</span> · 每日调用用量
+          </summary>
           <form className="editor form-content" onSubmit={save}>
             <p className="hint">
               手工参数按美元 / 百万 Token
               填写。保存后自动分析暂停，请在核对配置后单独授权。
+            </p>
+            <p className="hint">
+              调用次数按北京时间当天的本机账本统计，包含已预留、失败和重试的请求。分母为已保存的每日上限。
             </p>
             <datalist id="models">
               {d.verified_models.map((v) => (
@@ -614,6 +664,12 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
                       <input
                         type="number"
                         name={k + t.tier}
+                        aria-label={k === "daily_limit" ? l : undefined}
+                        aria-describedby={
+                          k === "daily_limit"
+                            ? "daily-usage-" + t.tier
+                            : undefined
+                        }
                         min={
                           (
                             {
@@ -655,6 +711,9 @@ function ModelForm({ d, refresh }: { d: ModelConfig; refresh: () => void }) {
                               )[k])
                         }
                       />
+                      {k === "daily_limit" && (
+                        <DailyModelUsage usage={d.daily_usage} tier={t.tier} />
+                      )}
                     </label>
                   ))}
                   <label>
@@ -846,21 +905,28 @@ export function PaidTest({
     </details>
   );
 }
+const modelRefreshDelay = () =>
+  Math.min(30_000, 86_400_000 - ((Date.now() + 8 * 3_600_000) % 86_400_000));
 export function Models() {
   const [version, setVersion] = useState(0);
-  const m = useData<ModelConfig>("/models", version);
+  const m = useData<ModelConfig>("/models", version, modelRefreshDelay);
   const reload = () => setVersion((v) => v + 1);
-  return m.error ? (
+  return m.error && !m.data ? (
     <State error={m.error} retry={m.refresh} />
   ) : !m.data ? (
     <State loading />
   ) : (
     <>
+      {m.error && (
+        <p className="notice bad" role="status">
+          模型状态刷新失败。{m.error}
+        </p>
+      )}
       <RecommendationsPanel refresh={reload} version={version} />
       <AutoAuthorization d={m.data} refresh={reload} />
       <ModelForm
         key={JSON.stringify(m.data.tiers)}
-        d={m.data}
+        d={m.error ? { ...m.data, daily_usage: undefined } : m.data}
         refresh={reload}
       />
       <HistoryPanel />

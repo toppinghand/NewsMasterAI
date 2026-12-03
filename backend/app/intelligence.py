@@ -16,6 +16,7 @@ from . import intelligence_ai as ai
 from . import intelligence_store as ledger
 from . import intelligence_transport as transport
 from . import intelligence_notifications as outbox
+from . import intelligence_notice_text as notice_text
 from . import intelligence_renewal as renewal
 from . import intelligence_batches as batches
 
@@ -115,9 +116,28 @@ def apply_recommendations(body: Profile):
 
 
 class RetryLater(RuntimeError):
-    def __init__(self, seconds):
-        super().__init__("模型请求稍后重试")
-        self.retry_after_seconds = seconds
+    @classmethod
+    def check(cls, result):
+        if result["status"] in {"retryable", "cooldown", "concurrency"}:
+            raise cls(result)
+
+    def __init__(self, result):
+        state = result["status"]
+        self.attempted = state == "retryable"
+        self.exhausted = state == "retries_exhausted"
+        self.retry_after_seconds = result.get("retry_after_seconds", 120)
+        # 只记录本地定义的原因。远端错误文本可能含请求内容或凭据。
+        reason = {
+            "concurrency": "等待模型并发空位，本轮未发起请求",
+            "cooldown": "等待模型请求冷却，本轮未发起请求",
+            "retryable": "模型请求暂时失败",
+            "retries_exhausted": "模型请求暂时失败",
+        }[state]
+        if (self.attempted or self.exhausted) and result.get("error") in ai.PUBLIC_RETRY_ERRORS:
+            reason = result["error"]
+        if self.exhausted:
+            reason = f"已达模型重试上限，上次原因：{reason}"
+        super().__init__(reason)
 
 
 def merge(cls, old, changes):
@@ -240,6 +260,23 @@ def get_models():
             "SELECT model,reasoning,verified_at,provenance FROM model_trials WHERE credential_id=?",
             (credentials.identity("openai"),),
         )
+        # Match reserve(): every recorded attempt counts; only tier-three digests have a separate limit.
+        today = ledger.local_today()
+        counts = {
+            (tier, digest): used for tier, digest, used in conn.exec_driver_sql(
+                """SELECT tier,(tier=3 AND job_kind='digest') AS digest,count(*)
+                   FROM api_usage WHERE created_at>=? GROUP BY tier,digest""",
+                (ledger.utc_midnight(today),),
+            )
+        }
+        usage = []
+        for settings in cfg["tiers"]:
+            tier, limit = settings["tier"], settings["daily_limit"]
+            row = {"tier": tier, "used": counts.get((tier, False), 0), "limit": limit}
+            if tier == 3:
+                row["digest"] = {"used": counts.get((tier, True), 0), "limit": min(2, limit)}
+            usage.append(row)
+        cfg["daily_usage"] = {"date": today.isoformat(), "tiers": usage}
     bound = credentials.identity("openai")
     cfg["base_url"] = credentials.service_base("openai")
     if not bound or cfg.get("verified_identity") != bound:
@@ -480,18 +517,26 @@ def put_notifications(changes: dict):
 
 @router.post("/notifications/test")
 async def test_push():
+    from .intelligence_notice_text import is_chinese
+
     key = "test:" + uuid4().hex
     with db.read() as conn:
         row = db.one(
             conn,
             "SELECT title,url FROM articles WHERE published_at IS NOT NULL ORDER BY published_at DESC,id DESC LIMIT 1",
         )
+    url = row["url"] if row and outbox.valid_url(row["url"]) else None
+    body = "这是你主动发送的通知测试。"
+    if url:
+        body += "点开链接可查看原始报道。"
+        if is_chinese(row["title"]):
+            body += "\n" + row["title"][:100]
     status = outbox.enqueue(
         key,
         "NewsMasterAI · 测试通知",
-        "这是你主动发送的通知测试。" + ("打开来源核对手机阅读链接：" + row["title"][:100] if row else ""),
+        body,
         "A",
-        row["url"] if row and outbox.valid_url(row["url"]) else None,
+        url,
     )
     if status != "queued":
         raise HTTPException(409, "请先保存 Bark 设备凭据")
@@ -546,9 +591,12 @@ async def process_event(event_id: int):
             "budget:" + ledger.local_today().isoformat(),
             "本机预算或当日常规配额已用尽，新闻采集与本地筛选继续运行。",
         )
-    outbox.send_event(event, records, result.get("result"))
-    if result["status"] in ("retryable", "cooldown", "concurrency"):
-        raise RetryLater(result.get("retry_after_seconds", 120))
+    wait = result["status"] in ("retryable", "cooldown", "concurrency")
+    if result["status"] == "already_processed":
+        with db.read() as conn:
+            wait = outbox.analysis_pending(conn, f"event:{event_id}:{event['revision']}")
+    outbox.send_event(event, records, result.get("result"), wait=wait)
+    RetryLater.check(result)
     return result
 
 
@@ -619,24 +667,18 @@ async def process_digest(digest_id: int, kind: str, body: str):
                     "kind": item.get("source_kind") or article["kind"],
                 }
             )
-    names = {"morning": "早报", "evening": "晚报", "weekly": "周报"}
-    name = names.get(kind, kind)
     # 本地简报独立于云端生成。无凭据时仍可阅读或收到本地标题。
     result = await ai.analyze(f"digest:{digest_id}", 1, None, digest_id, records, 95)
-    summary = (
-        (result.get("result") or {}).get("summary_zh")
-        or "；".join(r["title"] for r in records[:3])
-        or "本时段暂无可核验原文的新增报道。"
-    )
+    with db.read() as conn:
+        copy = notice_text.digest_copy(conn, digest_id, kind, members)
+        waiting = result["status"] in ("retryable", "concurrency", "cooldown") or (
+            result["status"] == "already_processed" and outbox.analysis_pending(conn, f"digest:{digest_id}")
+        )
     outbox.enqueue(
-        f"digest:{digest_id}",
-        f"NewsMasterAI · {name}",
-        summary[:750],
-        "A",
-        records[0]["url"] if records else None,
+        f"digest:{digest_id}", copy.title, copy.body, "A", copy.url, update_translation=True,
+        copy_kind=copy.kind, wait=waiting,
     )
-    if result["status"] in ("retryable", "cooldown", "concurrency"):
-        raise RetryLater(result.get("retry_after_seconds", 120))
+    RetryLater.check(result)
     return result
 
 

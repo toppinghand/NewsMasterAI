@@ -31,6 +31,7 @@ def initialize():
     first_run.init()
     observations.init()
     maintenance.finish_restore()
+    maintenance.reconcile_legacy_model_waits()
 
 
 @asynccontextmanager

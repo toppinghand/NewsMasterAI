@@ -1,6 +1,7 @@
 """第三方回归。沿用临时 SQLite 与本地供应商适配器。"""
 
 from concurrent.futures import ThreadPoolExecutor
+import json
 import socket
 
 import httpx
@@ -143,6 +144,9 @@ def test_manual_push_does_not_consume_automatic_news_quota(isolated, monkeypatch
 
     monkeypatch.setattr(transport, "send_http", accepted)
     assert fixtures.run(api.test_push())["status"] == "sent"
+    notice = api.notifications()["items"][0]
+    assert notice["body"] == "这是你主动发送的通知测试。点开链接可查看原始报道。"
+    assert notice["url"] == "https://example.org/news"
     outbox.enqueue("official", "官方新闻", "已核实的公告", "S")
     outbox.enqueue("another", "另一条新闻", "摘要", "A")
     assert fixtures.run(api.flush_notifications()) == ["sent"]
@@ -154,14 +158,31 @@ def test_manual_push_does_not_consume_automatic_news_quota(isolated, monkeypatch
 def test_completed_translation_updates_unsent_alert_only(isolated, monkeypatch, initial_score):
     fixtures.configure(monkeypatch)
     event, articles = ai.event_material(1)
-    event.update(score=initial_score, title="An official release", summary="Original language excerpt")
+    event.update(
+        score=initial_score,
+        title="An official release",
+        summary="Original language excerpt",
+    )
     assert outbox.send_event(event, articles, immediate=True) == "queued"
     analysis = {**fixtures.sample_result(), "importance": 70}
+
+    async def accepted(*args, **kwargs):
+        response = fixtures.model_response(analysis)
+        response.extensions["newsmaster_public_https"] = True
+        return response
+
+    monkeypatch.setattr(transport, "send_http", accepted)
+    assert fixtures.run(api.analyze_material(event, articles))["status"] == "success"
     assert outbox.send_event(event, articles, analysis) == "duplicate"
     item = outbox.claim()
-    assert item["title"] == "[S] 测试公告" and "该机构公布了一项测试消息。" in item["body"]
+    assert item["title"] == "【紧急】测试公告" and "该机构公布了一项测试消息。" in item["body"]
     with db.write() as conn:
         conn.exec_driver_sql("UPDATE notifications SET status='sent',sent_at=?", (db.now(),))
     changed = {**fixtures.sample_result(), "title_zh": "另一个标题"}
+    with db.write() as conn:
+        conn.exec_driver_sql(
+            "UPDATE ai_analyses SET result_json=? WHERE work_key='event:1:1'",
+            (json.dumps(changed),),
+        )
     assert outbox.send_event(event, articles, changed) == "duplicate"
     assert api.notifications()["items"][0]["title"] == item["title"]

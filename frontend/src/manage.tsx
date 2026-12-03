@@ -12,8 +12,10 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  address,
   api,
   cnChannels,
+  go,
   publication,
   Heading,
   kinds,
@@ -220,34 +222,71 @@ function MatchList({ items }: { items: MatchedVersion[] }) {
     </div>
   );
 }
-export function Tracking({ keyword }: { keyword: string }) {
-  const rules = useData<Items<Rule>>("/tracking"),
+const refreshMinute = () => 60_000;
+
+function RuleSchedule({ rule }: { rule: Rule }) {
+  const last = Date.parse(rule.last_checked || "");
+  const next = Number.isFinite(last)
+    ? last + rule.interval_minutes * 60_000
+    : null;
+  return (
+    <dl className="inline-kv">
+      <div>
+        <dt>最近检查（北京时间）</dt>
+        <dd>
+          {rule.last_checked ? stamp(rule.last_checked, "full") : "尚未检查"}
+        </dd>
+      </div>
+      <div>
+        <dt>预计下次检查（北京时间）</dt>
+        <dd>
+          {!rule.enabled
+            ? "已暂停"
+            : next === null
+              ? "等待首次检查"
+              : stamp(new Date(next).toISOString(), "full") +
+                (next <= Date.now() ? " · 等待调度" : "")}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+export function Tracking({
+  keyword,
+  ruleId,
+}: {
+  keyword: string;
+  ruleId: string | null;
+}) {
+  const rules = useData<Items<Rule>>(
+      "/tracking",
+      0,
+      ruleId === null ? undefined : refreshMinute,
+    ),
     sources = useData<Items<Source>>("/sources"),
     cmd = useCommand(),
     [draftKeyword, setDraftKeyword] = useState(keyword),
     [edit, setEdit] = useState<number | null>(keyword ? 0 : null),
-    [del, setDel] = useState<number | null>(null),
-    [chosen, pick] = useState(0),
-    records = useData<Items<MatchedVersion>>(
-      chosen ? "/tracking/" + chosen + "/events" : null,
-    );
+    [del, setDel] = useState<number | null>(null);
   const items = rules.data?.items || [];
+  const chosen = items.find((r) => String(r.id) === ruleId);
+  const records = useData<Items<MatchedVersion>>(
+    chosen ? "/tracking/" + chosen.id + "/events" : null,
+    chosen?.last_checked || "",
+  );
   async function save(rule: Omit<Rule, "id">) {
-    if (
-      await cmd.run(
-        () =>
-          api(
-            edit ? "/tracking/" + edit : "/tracking",
-            edit ? "PATCH" : "POST",
-            rule,
-          ),
-        "追踪规则已保存",
-      )
-    ) {
+    await cmd.run(async () => {
+      const saved = await api<{ id: number }>(
+        edit ? "/tracking/" + edit : "/tracking",
+        edit ? "PATCH" : "POST",
+        rule,
+      );
       setEdit(null);
       rules.refresh();
-      records.refresh();
-    }
+      if (chosen && !edit) go(address("/tracking", { rule: saved.id }));
+      else records.refresh();
+    }, "追踪规则已保存");
   }
   return (
     <>
@@ -284,23 +323,51 @@ export function Tracking({ keyword }: { keyword: string }) {
             submit={save}
           />
         ))}
-      {rules.error ? (
+      {rules.error && rules.data && (
+        <p className="notice bad" role="status">
+          追踪状态刷新失败，以下为上次读取的结果。{rules.error}
+        </p>
+      )}
+      {rules.error && !rules.data ? (
         <State error={rules.error} retry={rules.refresh} />
       ) : !rules.data ? (
         <State loading />
+      ) : ruleId !== null && !chosen ? (
+        <State title="未找到这条追踪规则">
+          <a className="text-link" href="#/tracking">
+            查看全部追踪规则
+          </a>
+        </State>
       ) : items.length ? (
         <div className="rule-list">
-          {items.map((r) => (
+          {(chosen ? [chosen] : items).map((r) => (
             <article key={r.id}>
               <div className="meta">
                 {r.enabled ? "追踪中" : "已暂停"} · 每 {r.interval_minutes} 分钟
                 · 阈值 {r.min_score}
               </div>
-              <h3>{r.name}</h3>
+              <h3>
+                {chosen ? (
+                  r.name
+                ) : (
+                  <a href={"#" + address("/tracking", { rule: r.id })}>
+                    {r.name}
+                  </a>
+                )}
+              </h3>
               <p>{r.keywords.join(" / ")}</p>
               <div className="actions">
-                <button onClick={() => pick(chosen === r.id ? 0 : r.id)}>
-                  {chosen === r.id ? "收起进展" : "查看进展"}
+                <button
+                  aria-expanded={!!chosen}
+                  onClick={() =>
+                    go(
+                      chosen
+                        ? "/tracking"
+                        : address("/tracking", { rule: r.id }),
+                    )
+                  }
+                >
+                  {chosen ? "返回全部规则" : "查看进展"}
                 </button>
                 <button onClick={() => setEdit(r.id)}>
                   <Edit3 size={14} />
@@ -341,7 +408,7 @@ export function Tracking({ keyword }: { keyword: string }) {
                       cmd.run(async () => {
                         await api("/tracking/" + r.id, "DELETE");
                         setDel(null);
-                        if (chosen === r.id) pick(0);
+                        if (chosen) go("/tracking");
                         rules.refresh();
                       }, "已删除规则")
                     }
@@ -350,14 +417,26 @@ export function Tracking({ keyword }: { keyword: string }) {
                   </button>
                 </div>
               )}
-              {chosen === r.id && (
+              {chosen && (
                 <Section title="匹配事件">
+                  <RuleSchedule rule={r} />
                   {records.error ? (
                     <State error={records.error} retry={records.refresh} />
-                  ) : records.data?.items.length ? (
+                  ) : !records.data ? (
+                    <State loading />
+                  ) : records.data.items.length ? (
                     <MatchList items={records.data.items} />
                   ) : (
-                    <State loading={!records.data} title="暂无匹配进展" />
+                    <State
+                      title={
+                        r.last_checked ? "暂无匹配进展" : "尚未完成首次检查"
+                      }
+                    >
+                      {r.last_checked
+                        ? "已检查的新闻标题和摘要中，没有符合这条规则的进展。"
+                        : "首次检查会匹配近 30 天内更新或收录的新闻标题和摘要。"}
+                      {!r.enabled && "规则已暂停。"}
+                    </State>
                   )}
                 </Section>
               )}
@@ -515,10 +594,9 @@ function SourceRow({
     </tr>
   );
 }
-const sourceStatusRefresh = () => 60_000;
 export function Sources() {
-  const list = useData<Items<Source>>("/sources", 0, sourceStatusRefresh),
-    health = useData<SourceHealth>("/sources/health", 0, sourceStatusRefresh),
+  const list = useData<Items<Source>>("/sources", 0, refreshMinute),
+    health = useData<SourceHealth>("/sources/health", 0, refreshMinute),
     cmd = useCommand(),
     [open, setOpen] = useState(false),
     [filter, setFilter] = useState("");
@@ -1015,8 +1093,8 @@ function Retention({ refresh }: { refresh: () => void }) {
     </details>
   );
 }
-export function Operations() {
-  const ops = useData<Ops>("/ops"),
+export function Operations({ job }: { job: string }) {
+  const ops = useData<Ops>(address("/ops", { job_id: job })),
     cmd = useCommand(),
     [pane, setPane] = useState("jobs");
   async function act(path: string, msg: string) {
@@ -1092,18 +1170,47 @@ export function Operations() {
               优化索引
             </button>
           </div>
-          {pane === "jobs"
-            ? rows(ops.data.jobs, (r) =>
-                r.status === "failed" ? (
-                  <button
-                    disabled={cmd.busy}
-                    onClick={() => act("retry/" + r.id, "任务已加入重试队列")}
-                  >
-                    重试任务
-                  </button>
-                ) : null,
-              )
-            : rows(pane === "logs" ? ops.data.logs : ops.data.backups)}
+          {pane === "jobs" && (
+            <form
+              className="filters"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const id = str(values(e.currentTarget), "job").trim();
+                go(address("/ops", { job: id }));
+              }}
+            >
+              <label>
+                任务编号
+                <input
+                  name="job"
+                  inputMode="numeric"
+                  pattern="[1-9][0-9]{0,14}"
+                  maxLength={15}
+                  defaultValue={job}
+                  placeholder="输入通知中的编号"
+                  required
+                />
+              </label>
+              <button>查找任务</button>
+              {job && <a href="#/ops">返回全部任务</a>}
+            </form>
+          )}
+          {pane === "jobs" && job && !ops.data.jobs.length ? (
+            <State title={`未找到任务 ${job}`} />
+          ) : pane === "jobs" ? (
+            rows(ops.data.jobs, (r) =>
+              r.status === "failed" ? (
+                <button
+                  disabled={cmd.busy}
+                  onClick={() => act("retry/" + r.id, "任务已加入重试队列")}
+                >
+                  重试任务
+                </button>
+              ) : null,
+            )
+          ) : (
+            rows(pane === "logs" ? ops.data.logs : ops.data.backups)
+          )}
           <Retention refresh={ops.refresh} />
         </>
       )}

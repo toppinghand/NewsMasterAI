@@ -103,6 +103,7 @@ export interface Rule {
   min_score: number;
   notify: boolean;
   enabled: boolean;
+  last_checked?: string | null;
 }
 export interface Items<T> {
   items: T[];

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 import json
 import logging
 import os
+import re
 from time import monotonic
 from uuid import uuid4
 
@@ -14,11 +15,31 @@ from . import briefings, db, first_run, maintenance, news_health, observations, 
 
 log = logging.getLogger(__name__)
 MAX_QUEUE = 450
+TASK_LABELS = {
+    "event": "新闻分析", "analysis_only": "历史新闻分析", "digest_analysis": "简报分析",
+    "digest": "简报生成", "backup": "数据备份", "heartbeat": "外部心跳检查",
+    "collect": "新闻采集", "track_notice": "追踪提醒",
+}
+FAILURE_LABELS = {
+    "TimeoutError": "执行超时", "OSError": "文件或网络读写失败", "PermissionError": "缺少访问权限",
+    "OperationalError": "数据库操作失败", "ValueError": "数据或配置无效",
+}
 
 
 class SourceRetry(Exception):
     def __init__(self, result):
         self.attempted = result["status"] in {"failed", "error"}
+        reason = result.get("error") or ""
+        if self.attempted:
+            safe_reason = (
+                reason if reason == "连接或读取超时" or re.fullmatch(r"HTTP [1-5]\d\d(?: 访客访问限流)?", reason)
+                else "采集未成功，详见来源管理"
+            )
+        elif result["status"] == "busy":
+            safe_reason = "等待上次采集释放占用"
+        else:
+            safe_reason = "等待来源退避期限"
+        super().__init__(safe_reason)
         retry_at = result.get("retry_at")
         self.retry_after_seconds = (
             max(
@@ -224,6 +245,7 @@ async def run_job(item):
 
     kind = item["kind"]
     args = json.loads(item["payload"])
+    model_result = None
     if kind == "source_probe":
         await news.collect(args[0], probe=True)
     elif kind == "collect":
@@ -233,17 +255,17 @@ async def run_job(item):
         ):
             raise SourceRetry(result)
     elif kind == "event":
-        result = await intelligence.process_event(args[0])
-        await asyncio.to_thread(first_run.note, args[0], args[1], result)
+        model_result = await intelligence.process_event(args[0])
+        await asyncio.to_thread(first_run.note, args[0], args[1], model_result)
     elif kind == "analysis_only":
-        result = await intelligence.process_analysis_only(*args)
+        model_result = await intelligence.process_analysis_only(*args)
         if len(args) == 3:
-            await asyncio.to_thread(first_run.note, args[0], args[2], result)
+            await asyncio.to_thread(first_run.note, args[0], args[2], model_result)
     elif kind == "digest":
         await asyncio.to_thread(briefings.generate, args[0], instant(args[1]))
     elif kind == "digest_analysis":
         digest = await asyncio.to_thread(briefings.detail, args[0])
-        await intelligence.process_digest(digest["id"], digest["kind"], digest["body"])
+        model_result = await intelligence.process_digest(digest["id"], digest["kind"], digest["body"])
     elif kind == "track_notice":
         with db.read() as c:
             active = c.exec_driver_sql(
@@ -271,32 +293,41 @@ async def run_job(item):
                 raise RuntimeError("外部心跳未获确认")
     else:
         raise ValueError("未知队列任务类型")
+    if model_result and model_result["status"] == "retries_exhausted":
+        raise intelligence.RetryLater(model_result)
 
 
 async def execute(item):
+    from .intelligence import RetryLater
+
     try:
         await asyncio.wait_for(run_job(item), timeout=300)
     except asyncio.CancelledError:
         raise
     except Exception as exc:
-        # 外部异常文本可能含 URL 凭据，仅记录异常类别。
-        reason = f"{item['kind']} · {type(exc).__name__}"
-        waiting = isinstance(exc, SourceRetry) and not exc.attempted
-        failure = not waiting and item["attempts"] >= 4
+        # 已分类异常仅含本地安全原因，其他异常文本可能含 URL 凭据。
+        classified = isinstance(exc, (SourceRetry, RetryLater))
+        cause = str(exc) if classified else type(exc).__name__
+        reason = f"{item['kind']} · {cause}"
+        no_attempt = classified and not exc.attempted
+        exhausted = isinstance(exc, RetryLater) and exc.exhausted
+        waiting = no_attempt and not exhausted
+        failure = exhausted or (not waiting and item["attempts"] >= 4)
+        retry_due = None if failure else ws.later(max(
+            1 if waiting else 60 * 2 ** min(5, item["attempts"]),
+            getattr(exc, "retry_after_seconds", 0),
+        ))
         with db.write() as c:
             changed = c.exec_driver_sql(
-                """UPDATE jobs SET status=?,due_at=?,error=?,attempts=attempts-?,lease_until=NULL,claim_token=NULL
+                """UPDATE jobs SET status=?,due_at=coalesce(?,due_at),finished_at=?,error=?,
+                   attempts=attempts-?,lease_until=NULL,claim_token=NULL
                    WHERE id=? AND status='running' AND claim_token=?""",
                 (
                     "failed" if failure else "pending",
-                    ws.later(
-                        max(
-                            1 if waiting else 60 * 2 ** min(5, item["attempts"]),
-                            getattr(exc, "retry_after_seconds", 0),
-                        )
-                    ),
+                    retry_due,
+                    db.now() if failure else None,
                     reason,
-                    int(waiting),
+                    int(no_attempt),
                     item["id"],
                     item["claim_token"],
                 ),
@@ -304,14 +335,19 @@ async def execute(item):
             if not changed or waiting:
                 return
             ws.audit(c, reason, "error" if failure else "warning")
-            if failure and item["kind"] not in ("alarm", "source_probe"):
+            # 逐条故障留在任务与运维日志。同类故障每天提醒一次；例行采集使用持续不可用提醒。
+            if failure and item["kind"] not in ("alarm", "source_probe") and not isinstance(exc, SourceRetry):
+                date = datetime.now(ws.SHANGHAI).date().isoformat()
+                key = f"job-failure:{item['kind']}:{cause}:{date}"
+                label = TASK_LABELS.get(item["kind"], "后台任务")
+                detail = cause if classified else FAILURE_LABELS.get(cause, "运行异常")
                 ws.enqueue(
                     c,
-                    f"failed:{item['id']}",
+                    key,
                     "alarm",
                     [
-                        f"job-{item['id']}",
-                        f"后台任务 {item['id']} 重试后失败，请查看系统运维",
+                        key,
+                        f"{label}重试后失败（{detail}）。请在系统运维查询任务 {item['id']}。同类故障当日仅提醒一次。",
                     ],
                 )
     else:

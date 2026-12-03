@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import shutil
 import sqlite3
+from typing import Annotated
 import uuid
 
 from fastapi import APIRouter, HTTPException, Query
@@ -148,6 +149,47 @@ def finish_restore():
     marker.unlink(missing_ok=True)
 
 
+def reconcile_legacy_model_waits():
+    """旧版把未取得模型并发空位算成请求失败。仅订正能从账本及原告警键确证的记录。"""
+    with db.write() as c:
+        matches = c.exec_driver_sql(
+            """SELECT j.id,alarm.id FROM jobs j
+            JOIN events e ON e.id=json_extract(j.payload,'$[0]') AND e.revision=json_extract(j.payload,'$[1]')
+            JOIN jobs alarm ON alarm.job_key='failed:'||j.id AND alarm.kind='alarm'
+                AND json_extract(alarm.payload,'$[0]')='job-'||j.id AND alarm.created_at>=j.created_at
+            WHERE j.kind='event' AND j.status='failed' AND j.attempts=4 AND j.error='event · RetryLater'
+              AND j.job_key='event:'||e.id||':'||e.revision
+              AND NOT EXISTS(SELECT 1 FROM api_usage u WHERE u.work_key=j.job_key
+                  OR (u.event_id=e.id AND u.created_at>=j.created_at))
+              AND NOT EXISTS(SELECT 1 FROM ai_analyses a WHERE a.event_id=e.id
+                  AND (a.revision=e.revision OR a.created_at>=j.created_at))"""
+        ).all()
+        if not matches:
+            return
+        corrected = "event · 旧版将等待模型并发空位计作失败，未发起模型请求；可按需手动重试"
+        withdrawn = "旧版并发等候误报，已停止发送"
+        cancelled = 0
+        for job_id, alarm_id in matches:
+            c.exec_driver_sql(
+                """UPDATE jobs SET error=?,finished_at=coalesce(finished_at,(SELECT created_at FROM jobs WHERE id=?))
+                WHERE id=?""", (corrected, alarm_id, job_id),
+            )
+            c.exec_driver_sql(
+                """UPDATE jobs SET status='done',finished_at=?,lease_until=NULL,claim_token=NULL,error=?
+                WHERE id=? AND status='pending' AND attempts=0""",
+                (db.now(), withdrawn, alarm_id),
+            )
+            cancelled += c.exec_driver_sql(
+                """UPDATE notifications SET status='cancelled',error=?
+                WHERE notification_key='system:'||date(created_at,'+8 hours')||':job-'||?
+                  AND created_at>=(SELECT created_at FROM jobs WHERE id=?)
+                  AND status='queued' AND attempts=0 AND claimed_at IS NULL AND requested_at IS NULL
+                  AND sent_at IS NULL AND device_confirmed_at IS NULL""",
+                (withdrawn, job_id, alarm_id),
+            ).rowcount
+        audit(c, f"订正 {len(matches)} 项旧版模型并发等候误报，撤回 {cancelled} 条尚未发送的提醒")
+
+
 def space():
     db_bytes = sum(
         p.stat().st_size for p in db.DATA_DIR.glob("news.db*") if p.is_file()
@@ -202,12 +244,18 @@ def prune():
 
 
 @router.get("/ops")
-def operations():
+def operations(job_id: Annotated[int | None, Query(gt=0, le=2**63 - 1)] = None):
     with db.read() as c:
-        jobs = db.rows(
-            c,
-            "SELECT id,kind,status,attempts,due_at,error,created_at,finished_at FROM jobs ORDER BY id DESC LIMIT 80",
-        )
+        fields = "id,kind,status,attempts,due_at,error,created_at,finished_at"
+        if job_id is None:
+            jobs = db.rows(
+                c,
+                f"""SELECT {fields} FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY id DESC LIMIT 80)
+                OR id IN (SELECT id FROM jobs WHERE status='failed' ORDER BY id DESC LIMIT 20)
+                ORDER BY id DESC""",
+            )
+        else:
+            jobs = db.rows(c, f"SELECT {fields} FROM jobs WHERE id=?", (job_id,))
         logs = db.rows(c, "SELECT * FROM audit_logs ORDER BY id DESC LIMIT 80")
         health = dict(
             c.exec_driver_sql("SELECT key,value FROM health_records").tuples().all()
@@ -254,7 +302,8 @@ def optimize():
 def retry(job_id: int):
     with db.write() as c:
         changed = c.exec_driver_sql(
-            "UPDATE jobs SET status='pending',attempts=0,due_at=?,error='' WHERE id=? AND status='failed'",
+            """UPDATE jobs SET status='pending',attempts=0,due_at=?,error='',finished_at=NULL
+            WHERE id=? AND status='failed'""",
             (db.now(), job_id),
         ).rowcount
         if not changed:
